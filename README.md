@@ -1,0 +1,113 @@
+# Kavi Multi
+
+Aplikasi Android pribadi untuk Jason: container multi-akun muse.ai dengan
+isolasi sesi per profil WebView, deck kartu geser, grid akun, popup kuota
+(best-effort dari halaman/sesi muse.ai akun sendiri), badge pesan masuk dan
+approval, tab Sesi, monitor RAM/Ops/grafik aktivitas 7 hari, unduhan
+lampiran blob/data, dan updater dalam aplikasi yang terverifikasi.
+
+Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
++ androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
+
+Versi saat ini: **v1.1.4** (versionCode 6) • package `com.jason.kavimulti`
+• minSdk 26 • targetSdk 34.
+SHA-256 `KaviMulti-v1.1.4.apk`:
+`7233ef36c79a1dd591c5c5589456ef06601c1d1a35292bd57a36abadba85e258`
+Fingerprint sertifikat (sama sejak v1.0.0):
+`a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
+
+## Pasang
+Pasang APK **menimpa** versi sebelumnya (jangan uninstall dulu). Package dan
+tanda tangannya sama persis sejak v1.0.0, jadi data, kartu akun, dan login
+muse.ai tetap tersimpan.
+
+## Update lewat repo GitHub (GitHub Releases)
+Source tinggal di repo ini; tiap update diterbitkan sebagai GitHub Release.
+
+1. Naikkan `versionCode`/`versionName` (di `build.sh` default atau env
+   `VERSION_CODE`/`VERSION_NAME`, dan konstanta versi di `MainActivity.java`),
+   lalu build APK release yang ditandatangani keystore pribadi yang sama
+   (lihat Build). **Keystore tidak pernah masuk repo/GitHub.**
+2. Buat `update.json` untuk rilis itu, contoh:
+   `{"versionCode":7,"versionName":"1.1.5","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.1.5/KaviMulti-v1.1.5.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
+   (`sha256sum KaviMulti-v1.1.5.apk` untuk mengambil hash-nya.)
+3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.1.5`,
+   lampirkan `KaviMulti-v1.1.5.apk` **dan** `update.json`, lalu Publish.
+4. Di aplikasi: **Setelan → Update aplikasi**, isi URL repo saja, contoh
+   `https://github.com/elerare/kavimulti`, ketuk **Simpan URL** / **Cek Update**
+   (boleh juga aktifkan cek otomatis saat dibuka). Aplikasi menerjemahkannya
+   menjadi `.../releases/latest/download/update.json`. URL `update.json`
+   HTTPS langsung juga tetap diterima.
+5. Bila ada versi lebih baru, aplikasi mengunduh APK dengan progress, lalu
+   **memverifikasi SHA-256 terhadap manifest dan tanda tangan APK terhadap
+   sertifikat aplikasi terinstal**. Hash/tanda tangan/package/versi tidak
+   cocok, atau URL bukan HTTPS, update ditolak. Setelah terverifikasi,
+   installer Android dibuka dan **Android tetap meminta konfirmasi
+   pemasangan** — aplikasi sideload tidak bisa update diam-diam.
+
+Catatan: `releases/latest` hanya menunjuk rilis non-prerelease terbaru, jadi
+publikasikan rilis update sebagai rilis biasa (bukan pre-release/draft).
+
+### Opsi: build di GitHub Actions
+`.github/workflows/build-release.yml` tersedia tapi **manual saja**
+(`workflow_dispatch`, tidak jalan saat push/tag). Ia build + sign + membuat
+`update.json` + Release. Sebelum memakai, Jason sendiri harus mengisi repo
+Secrets (Settings → Secrets and variables → Actions): `KEYSTORE_BASE64`,
+`KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. Jangan pernah menempel
+keystore/password di repo, issue, atau chat. Cara utama yang direkomendasikan
+tetap: tanda tangani APK di luar GitHub, lalu unggah APK + `update.json` ke
+Release.
+
+## ⚠️ Keystore — jangan commit
+`keystore/`, `*.jks`, dan file password sudah di-`.gitignore` dan tidak boleh
+pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
+tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
+membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.1.4
+- Menu quick-bar workspace dihapus sepenuhnya atas permintaan Jason: tidak
+  ada lagi tombol Chats/Search/Settings dan tombol lipat "Menu" di sesi chat
+  (label inisial melayang juga tetap tidak ada sejak v1.1.3). Ganti akun
+  lewat tombol nama akun di toolbar atas atau tab Akun/kartu.
+- Updater menerima URL repo GitHub (`https://github.com/<user>/<repo>`,
+  dengan/tanpa `.git`/slash akhir) selain URL `update.json` langsung.
+- Repo disiapkan: `.gitignore` anti-keystore, workflow release manual
+  opsional, `build.sh` bisa jalan lokal maupun di CI.
+
+## Riwayat singkat
+- v1.1.3: tombol inisial akun melayang (label "A") dihapus sepenuhnya.
+- v1.1.2: tombol melayang dikecilkan/dinempel tepi, quick-bar terlipat default.
+- v1.1.1: unduhan lampiran `blob:`/`data:` (maks 100 MB, ke Downloads),
+  `http:` dinaikkan ke `https:`, skema berbahaya ditolak.
+- v1.1.0: kuota lebih otomatis (best-effort), auto-detect nama akun, badge
+  approvals, status VM/sesi, monitor Ops + grafik 7 hari, tab Sesi +
+  Reset Sesi, deep-link notifikasi, updater terverifikasi.
+- v1.0.0: multi-profil, kartu geser, grid, kuota, badge, monitor dasar.
+
+## Keamanan
+- Release build: `debuggable=false`, `allowBackup=false`,
+  `usesCleartextTraffic=false`, mixed content diblokir.
+- Izin hanya `INTERNET`, `POST_NOTIFICATIONS`, dan
+  `REQUEST_INSTALL_PACKAGES` (khusus updater yang diatur sendiri;
+  hash + tanda tangan diverifikasi sebelum installer dibuka).
+- Tidak ada bridge JavaScript yang diekspos ke situs. Kuota/badge/approval
+  dibaca best-effort di halaman muse.ai akun sendiri saja dan tidak
+  dikirim ke server lain.
+- Bila WebView perangkat tidak mendukung isolasi profil, aplikasi memberi
+  peringatan dan hanya membuka akun pertama agar sesi tidak tercampur.
+
+## Build
+`./build.sh` — build manual tanpa Gradle (aapt2 + javac + d8 + zipalign +
+apksigner). Lokal memakai JDK 17 + Android SDK 34 di
+`~/workspace/android-toolchain` dan keystore di `keystore/`
+(password di `keystore/password.txt`). Di CI, `JAVA_HOME`/`ANDROID_HOME`
+dari runner dan `KEYSTORE_FILE`/`KEY_ALIAS`/`KEYSTORE_PASSWORD`/`KEY_PASSWORD`
+dari Secrets. Versi bisa diatur lewat env `VERSION_CODE`/`VERSION_NAME`.
+
+Repo ini hanya berisi file teks. Dependensi binary
+`libs/webkit/classes.jar` (androidx.webkit 1.12.1) tidak ikut di-commit:
+bila file itu belum ada, `build.sh` otomatis mengunduh AAR resminya dari
+Google Maven
+(`https://dl.google.com/dl/android/maven2/androidx/webkit/webkit/1.12.1/webkit-1.12.1.aar`)
+lalu mengekstrak `classes.jar` ke `libs/webkit/`. Bila file sudah ada,
+yang ada itu yang dipakai. Folder `libs/` sudah di-`.gitignore`.
