@@ -1,0 +1,25 @@
+# Signing material — NEVER commit. Losing/sharing the keystore breaks updates.
+keystore/
+*.jks
+*.keystore
+*password*
+keystore.properties
+local.properties
+.env
+
+# Build outputs
+build/
+*.apk
+*.aab
+*.idsig
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+*.iml
+
+# Downloaded dependency binary (fetched by build.sh from Google Maven)
+libs/
+*.aar
+*.jar
