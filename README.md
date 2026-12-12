@@ -12,7 +12,7 @@ Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 Versi saat ini: **v1.1.5** (versionCode 7) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
 SHA-256 `KaviMulti-v1.1.5.apk`:
-`bf2de3e65e242624688e2c77d4c0e41c246db592943d2b4720a62542409275c4`
+`284f6c1f262c233d586a5e7ba635a9f188379a704e0e860c4c97b2007a4cd76c`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -72,6 +72,12 @@ membuat APK yang diterima sebagai update aplikasi ini.
   penuh dengan tombol "✕ Tutup"; Back menutup child dulu, ganti akun/keluar
   workspace membersihkan child, maks 3 child. Sebelumnya ketukan Space
   tidak terjadi apa-apa.
+- Bugfix "Failed to fetch" di Space: cookie pihak ketiga diizinkan per
+  WebView (`setAcceptThirdPartyCookies`, jalur utama dan child popup,
+  memakai CookieManager profil akun) agar iframe/API Space dari origin
+  lain bisa memakai cookie sesi; penanda `; wv`/`Version/…` dibuang dari
+  user-agent WebView (sisa UA tetap Chrome Android perangkat). Cleartext
+  dan mixed content tetap ditolak.
 
 ## Perubahan v1.1.4
 - Menu quick-bar workspace dihapus sepenuhnya atas permintaan Jason: tidak

@@ -855,7 +855,37 @@ public class MainActivity extends Activity {
         // Tanpa multiple windows, ketukan itu tidak terjadi apa-apa.
         s.setSupportMultipleWindows(true);
         s.setJavaScriptCanOpenWindowsAutomatically(true);
-        try { CookieManager.getInstance().setAcceptCookie(true); } catch (Exception ignored) {}
+        // UA default WebView mengandung penanda "; wv" (dan "Version/4.0")
+        // yang kadang ditolak API/iframe Space. Buang penanda itu saja;
+        // sisa UA tetap Chrome Android asli perangkat ini.
+        try {
+            String ua = s.getUserAgentString();
+            if (ua != null && ua.contains("; wv")) {
+                s.setUserAgentString(ua.replace("; wv", "")
+                    .replaceAll("Version/[0-9.]+ ", ""));
+            }
+        } catch (Exception ignored) {}
+        // Space muse.ai memuat iframe/API dari origin lain yang butuh
+        // cookie sesi; WebView menolak cookie pihak ketiga secara default,
+        // yang muncul sebagai "Failed to fetch" di dalam Space. Izinkan
+        // per WebView ini (jalur utama dan child popup sama-sama lewat
+        // configureWebView), memakai CookieManager profil akun bila ada.
+        try {
+            CookieManager cm = null;
+            if (multiProfile) {
+                try {
+                    if (ProfileStore.getInstance().getProfile(a.id) != null)
+                        cm = ProfileStore.getInstance().getProfile(a.id).getCookieManager();
+                } catch (Exception ignored) {}
+            }
+            if (cm != null) {
+                cm.setAcceptCookie(true);
+                cm.setAcceptThirdPartyCookies(wv, true);
+            }
+            CookieManager global = CookieManager.getInstance();
+            global.setAcceptCookie(true);
+            global.setAcceptThirdPartyCookies(wv, true);
+        } catch (Exception ignored) {}
 
         wv.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
