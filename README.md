@@ -9,10 +9,10 @@ lampiran blob/data, dan updater dalam aplikasi yang terverifikasi.
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.1.5** (versionCode 7) • package `com.jason.kavimulti`
+Versi saat ini: **v1.1.6** (versionCode 8) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.1.5.apk`:
-`284f6c1f262c233d586a5e7ba635a9f188379a704e0e860c4c97b2007a4cd76c`
+SHA-256 `KaviMulti-v1.1.6.apk`:
+`08cab393c36e13f029f5202e915fc417b617f7fd41d6add2c0a4cc75bcb7a5f5`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -29,10 +29,10 @@ Source tinggal di repo ini; tiap update diterbitkan sebagai GitHub Release.
    lalu build APK release yang ditandatangani keystore pribadi yang sama
    (lihat Build). **Keystore tidak pernah masuk repo/GitHub.**
 2. Buat `update.json` untuk rilis itu, contoh:
-   `{"versionCode":8,"versionName":"1.1.6","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.1.6/KaviMulti-v1.1.6.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
-   (`sha256sum KaviMulti-v1.1.6.apk` untuk mengambil hash-nya.)
-3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.1.6`,
-   lampirkan `KaviMulti-v1.1.6.apk` **dan** `update.json`, lalu Publish.
+   `{"versionCode":9,"versionName":"1.1.7","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.1.7/KaviMulti-v1.1.7.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
+   (`sha256sum KaviMulti-v1.1.7.apk` untuk mengambil hash-nya.)
+3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.1.7`,
+   lampirkan `KaviMulti-v1.1.7.apk` **dan** `update.json`, lalu Publish.
 4. Di aplikasi: **Setelan → Update aplikasi**, isi URL repo saja, contoh
    `https://github.com/elerare/kavimulti`, ketuk **Simpan URL** / **Cek Update**
    (boleh juga aktifkan cek otomatis saat dibuka). Aplikasi menerjemahkannya
@@ -63,6 +63,21 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.1.6
+- Space masih "Failed to fetch" di v1.1.5, jadi versi ini merekam
+  diagnostik: **Setelan → Log web (diagnostik)** menyimpan 50 kejadian
+  terakhir (error jaringan `onReceivedError`, HTTP `onReceivedHttpError`,
+  SSL `onReceivedSslError` — tetap ditolak, tidak di-bypass — dan pesan
+  konsol `onConsoleMessage`) di memori + SharedPreferences. URL dicatat
+  hanya scheme+host+path; query/token, cookie, dan isi halaman tidak
+  dicatat. Ada tombol **Salin log** dan **Bersihkan log**.
+- Tombol **Muat ulang bersih** di Setelan menghapus cache web semua
+  WebView (`clearCache(true)`) tanpa menghapus cookie/login.
+- Mixed content diganti ke `MIXED_CONTENT_COMPATIBILITY_MODE` (bukan
+  ALWAYS_ALLOW): subresource pasif http tertentu diizinkan seperti
+  browser modern, script/fetch http tetap diblokir, cleartext manifest
+  tetap mati, `allowFileAccess` tetap false.
 
 ## Perubahan v1.1.5
 - Bugfix: Space/tautan muse.ai yang dibuka lewat `window.open`/

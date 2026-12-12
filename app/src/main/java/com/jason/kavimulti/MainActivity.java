@@ -8,6 +8,8 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -34,13 +36,18 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.provider.MediaStore;
 import android.util.Base64;
+import android.net.http.SslError;
+import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
 import android.webkit.DownloadListener;
 import android.webkit.MimeTypeMap;
 import android.webkit.URLUtil;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
+import android.webkit.SslErrorHandler;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -94,8 +101,8 @@ public class MainActivity extends Activity {
     static final String BASE_URL = "https://muse.ai";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 7;
-    static final String CURRENT_VERSION_NAME = "1.1.5";
+    static final int CURRENT_VERSION_CODE = 8;
+    static final String CURRENT_VERSION_NAME = "1.1.6";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
@@ -164,6 +171,7 @@ public class MainActivity extends Activity {
     String sessionFilter = "all";
     String updateStatus = "";
     boolean updateChecking;
+    final List<String> webLog = new ArrayList<>();
 
     final Runnable poller = new Runnable() {
         @Override public void run() {
@@ -180,6 +188,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("kavi_multi", MODE_PRIVATE);
+        loadWebLog();
         multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
         loadAccounts();
         createChannel();
@@ -830,6 +839,61 @@ public class MainActivity extends Activity {
     }
 
 
+    // ---------- log web diagnostik (tanpa cookie/token/query) ----------
+    void loadWebLog() {
+        webLog.clear();
+        try {
+            JSONArray arr = new JSONArray(prefs.getString("webLog", "[]"));
+            for (int i = 0; i < arr.length(); i++) webLog.add(arr.optString(i, ""));
+        } catch (Exception ignored) {}
+        while (webLog.size() > 50) webLog.remove(0);
+    }
+
+    void addWebLog(String entry) {
+        try {
+            String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
+            webLog.add(time + " " + entry);
+            while (webLog.size() > 50) webLog.remove(0);
+            JSONArray arr = new JSONArray();
+            for (String e : webLog) arr.put(e);
+            if (prefs != null) prefs.edit().putString("webLog", arr.toString()).apply();
+        } catch (Exception ignored) {}
+    }
+
+    // URL untuk log: cukup scheme+host+path. Query/fragment (bisa berisi
+    // token) dan userinfo tidak pernah dicatat.
+    static String safeUrl(String raw) {
+        if (raw == null || raw.isEmpty()) return "(tanpa URL)";
+        try {
+            Uri u = Uri.parse(raw);
+            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
+            if (!"https".equals(scheme) && !"http".equals(scheme)) return scheme + ":…";
+            String host = u.getHost() == null ? "?" : u.getHost();
+            String path = u.getPath() == null ? "" : u.getPath();
+            if (path.length() > 120) path = path.substring(0, 120) + "…";
+            return scheme + "://" + host + path;
+        } catch (Exception e) {
+            return "(URL tidak terbaca)";
+        }
+    }
+
+    // Pesan konsol bisa memuat URL ber-token: sanitasi URL di dalamnya,
+    // lalu potong agar log tetap ringkas.
+    static String safeConsoleText(String msg) {
+        if (msg == null) return "";
+        String out = msg.replaceAll("https?://[^\\s'\"\\)\\]]+", "URL");
+        out = out.replaceAll("[A-Za-z0-9_\\-]{40,}", "[panjang]");
+        if (out.length() > 300) out = out.substring(0, 300) + "…";
+        return out;
+    }
+
+    String webLogText() {
+        if (webLog.isEmpty()) return "(log kosong — buka Space dulu, lalu kembali ke sini)";
+        StringBuilder b = new StringBuilder();
+        for (String e : webLog) b.append(e).append("\n");
+        return b.toString().trim();
+    }
+
     void configureWebView(WebView wv, Account a, ProgressBar childProgress, boolean isChild) {
         if (multiProfile) {
             try {
@@ -844,7 +908,10 @@ public class MainActivity extends Activity {
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(true);
-        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        // COMPATIBILITY (bukan ALWAYS_ALLOW): sebagian subresource pasif
+        // http (mis. gambar) diizinkan seperti browser modern, script/
+        // fetch http tetap diblokir. Cleartext di manifest tetap mati.
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE);
         s.setUseWideViewPort(true);
         s.setLoadWithOverviewMode(true);
         s.setSupportZoom(true);
@@ -915,8 +982,30 @@ public class MainActivity extends Activity {
             @Override public void onPageFinished(WebView view, String url) {
                 if (!isChild && url != null && url.contains("muse.ai")) scan(a.id, view, false);
             }
+            @Override public void onReceivedError(WebView view, WebResourceRequest req,
+                                                  WebResourceError err) {
+                addWebLog("[error] kode=" + err.getErrorCode() + " " + err.getDescription()
+                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest req,
+                                                      WebResourceResponse resp) {
+                addWebLog("[http] " + resp.getStatusCode() + " " + resp.getReasonPhrase()
+                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
+            }
+            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler,
+                                                     SslError err) {
+                // Dicatat saja; sertifikat bermasalah tetap ditolak, tidak di-bypass.
+                addWebLog("[ssl] kode=" + err.getPrimaryError() + " " + safeUrl(err.getUrl()));
+                handler.cancel();
+            }
         });
         wv.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage cm) {
+                addWebLog("[konsol/" + cm.messageLevel() + "] "
+                    + safeConsoleText(cm.message())
+                    + " @" + safeUrl(cm.sourceId()) + ":" + cm.lineNumber());
+                return true;
+            }
             @Override public void onProgressChanged(WebView view, int p) {
                 ProgressBar pb = isChild ? childProgress : progress;
                 if (pb != null && (isChild || a.id.equals(workspaceId))) {
@@ -2074,6 +2163,67 @@ public class MainActivity extends Activity {
         free.setLayoutParams(flp);
         free.setOnClickListener(v -> freeRam(true));
         page.addView(free);
+
+        // --- log web diagnostik + muat ulang bersih ---
+        TextView logTitle = tv("Log web (diagnostik)", 18, Color.WHITE, true);
+        logTitle.setPadding(0, dp(22), 0, dp(4));
+        page.addView(logTitle);
+        page.addView(tv("50 kejadian web terakhir (error jaringan/HTTP/SSL dan pesan konsol) "
+            + "untuk mencari sebab Space gagal dimuat. URL dicatat tanpa query/token; "
+            + "cookie dan isi halaman tidak dicatat. Buka Space dulu, lalu salin log ini "
+            + "dan kirim ke chat KaviMulti.",
+            13, 0xFFB7C4BC, false));
+        TextView logView = tv(webLogText(), 12, 0xFFD7E2DA, false);
+        logView.setTextIsSelectable(true);
+        logView.setTypeface(Typeface.MONOSPACE);
+        logView.setBackground(round(0xFF16201B, 16));
+        logView.setPadding(dp(14), dp(12), dp(14), dp(12));
+        LinearLayout.LayoutParams lglp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lglp.topMargin = dp(10);
+        logView.setLayoutParams(lglp);
+        page.addView(logView);
+        LinearLayout logRow = row();
+        Button copyLog = btn("Salin log", 0xFF0E7C66, Color.WHITE);
+        copyLog.setOnClickListener(v -> {
+            try {
+                ClipboardManager cmgr = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cmgr.setPrimaryClip(ClipData.newPlainText("Log web KaviMulti", webLogText()));
+                toast("Log tersalin, tempel di chat KaviMulti");
+            } catch (Exception e) { toast("Gagal menyalin log"); }
+        });
+        logRow.addView(copyLog, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button clearLog = btn("Bersihkan log", 0xFF1C2822, Color.WHITE);
+        LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        cllp.leftMargin = dp(8);
+        clearLog.setLayoutParams(cllp);
+        clearLog.setOnClickListener(v -> {
+            webLog.clear();
+            prefs.edit().remove("webLog").apply();
+            showSettings();
+        });
+        logRow.addView(clearLog);
+        LinearLayout.LayoutParams lrlp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lrlp.topMargin = dp(8);
+        logRow.setLayoutParams(lrlp);
+        page.addView(logRow);
+        Button cleanReload = btn("Muat ulang bersih (hapus cache web)", 0xFF1C2822, Color.WHITE);
+        LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        crlp.topMargin = dp(8);
+        cleanReload.setLayoutParams(crlp);
+        cleanReload.setOnClickListener(v -> {
+            // Cache saja; cookie/login dan data situs tidak disentuh.
+            for (WebView w : warm.values()) { try { w.clearCache(true); } catch (Exception ignored) {} }
+            for (WebView w : childWindows) { try { w.clearCache(true); } catch (Exception ignored) {} }
+            addWebLog("[aksi] cache web dibersihkan (cookie/login tetap)");
+            toast("Cache web dibersihkan. Login tetap aman, coba buka Space lagi");
+            showSettings();
+        });
+        page.addView(cleanReload);
 
         TextView about = tv("Kavi Multi v" + CURRENT_VERSION_NAME + "\n"
             + "Aplikasi pribadi untuk Jason. Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.\n\n"
