@@ -101,8 +101,8 @@ public class MainActivity extends Activity {
     static final String BASE_URL = "https://muse.ai";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 8;
-    static final String CURRENT_VERSION_NAME = "1.1.6";
+    static final int CURRENT_VERSION_CODE = 9;
+    static final String CURRENT_VERSION_NAME = "1.1.7";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
@@ -960,8 +960,14 @@ public class MainActivity extends Activity {
                 String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
                 if ("https".equals(scheme)) return false;
                 if ("blob".equals(scheme) || "data".equals(scheme)) {
-                    enqueueDownload(a.id, view, uri.toString(), null, null, null);
-                    return true;
+                    // Space muse.ai dibuka lewat navigasi blob:/data: (iframe/
+                    // halaman). Itu BUKAN unduhan lampiran: biarkan WebView
+                    // memuatnya seperti browser biasa agar Space tampil.
+                    // Unduhan blob/data yang sebenarnya tetap masuk lewat
+                    // DownloadListener -> enqueueDownload di bawah.
+                    addWebLog("[navigasi] " + scheme + ": dibiarkan dimuat WebView"
+                        + " main=" + req.isForMainFrame());
+                    return false;
                 }
                 if ("http".equals(scheme)) {
                     view.loadUrl(uri.buildUpon().scheme("https").build().toString());

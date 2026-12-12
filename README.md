@@ -9,10 +9,10 @@ lampiran blob/data, dan updater dalam aplikasi yang terverifikasi.
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.1.6** (versionCode 8) • package `com.jason.kavimulti`
+Versi saat ini: **v1.1.7** (versionCode 9) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.1.6.apk`:
-`08cab393c36e13f029f5202e915fc417b617f7fd41d6add2c0a4cc75bcb7a5f5`
+SHA-256 `KaviMulti-v1.1.7.apk`:
+`73209f2d53a9f6d9829339d7ae7483c99dccb4e76bbe3b2004bc571c0e2086a5`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -63,6 +63,17 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.1.7
+- Akar masalah Space kosong + toast "Unduhan gagal: Failed to fetch"
+  ketemu: Space muse.ai dibuka lewat navigasi `blob:`/`data:`, dan
+  `shouldOverrideUrlLoading` mencegatnya sebagai unduhan lampiran.
+  Sekarang navigasi `blob:`/`data:` dibiarkan dimuat WebView seperti
+  browser biasa (dicatat skemanya saja ke log diagnostik), jadi Space
+  tampil. Unduhan lampiran blob/data yang sebenarnya tetap ditangani
+  `DownloadListener` → `enqueueDownload`.
+- Log web diagnostik dan tombol Muat ulang bersih dari v1.1.6
+  dipertahankan. (Release v1.1.6 dilewati, langsung ke v1.1.7.)
 
 ## Perubahan v1.1.6
 - Space masih "Failed to fetch" di v1.1.5, jadi versi ini merekam
