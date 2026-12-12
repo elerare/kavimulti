@@ -27,6 +27,7 @@ import android.os.Bundle;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Message;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -93,8 +94,8 @@ public class MainActivity extends Activity {
     static final String BASE_URL = "https://muse.ai";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 6;
-    static final String CURRENT_VERSION_NAME = "1.1.4";
+    static final int CURRENT_VERSION_CODE = 7;
+    static final String CURRENT_VERSION_NAME = "1.1.5";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
@@ -154,6 +155,10 @@ public class MainActivity extends Activity {
     String screen = "home";
     ValueCallback<Uri[]> fileCallback;
     ProgressBar progress;
+    FrameLayout workspaceHolder;
+    final List<WebView> childWindows = new ArrayList<>();
+    final Map<WebView, View> childOverlays = new HashMap<>();
+    String childAccountId = null;
     boolean multiProfile;
     String monitorExtra = "";
     String sessionFilter = "all";
@@ -209,6 +214,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        closeChildWindows();
         handler.removeCallbacks(poller);
         for (WebView w : warm.values()) { try { w.destroy(); } catch (Exception ignored) {} }
         warm.clear();
@@ -216,6 +222,11 @@ public class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (!childWindows.isEmpty()) {
+            WebView child = childWindows.get(childWindows.size() - 1);
+            if (child.canGoBack()) { child.goBack(); return; }
+            closeChildWindow(child); return;
+        }
         if ("workspace".equals(screen)) {
             WebView w = warm.get(workspaceId);
             if (w != null && w.canGoBack()) { w.goBack(); return; }
@@ -325,6 +336,7 @@ public class MainActivity extends Activity {
     }
 
     void setScreen(String name, View body) {
+        if (!"workspace".equals(name)) closeChildWindows();
         screen = name;
         root.removeAllViews();
         LinearLayout shell = new LinearLayout(this);
@@ -729,6 +741,7 @@ public class MainActivity extends Activity {
                 .show();
             return;
         }
+        closeChildWindows();
         workspaceId = a.id;
         a.unread = 0;
         recordStat("opens");
@@ -786,6 +799,7 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
 
         FrameLayout holder = new FrameLayout(this);
+        workspaceHolder = holder;
         WebView wv = getOrCreateWebView(a);
         if (wv.getParent() instanceof ViewGroup) ((ViewGroup) wv.getParent()).removeView(wv);
         holder.addView(wv, new FrameLayout.LayoutParams(
@@ -809,6 +823,14 @@ public class MainActivity extends Activity {
             destroyWebView(victim);
         }
         WebView wv = new WebView(this);
+        configureWebView(wv, a, null, false);
+        warm.put(a.id, wv);
+        wv.loadUrl(BASE_URL);
+        return wv;
+    }
+
+
+    void configureWebView(WebView wv, Account a, ProgressBar childProgress, boolean isChild) {
         if (multiProfile) {
             try {
                 ProfileStore.getInstance().getOrCreateProfile(a.id);
@@ -829,6 +851,10 @@ public class MainActivity extends Activity {
         s.setBuiltInZoomControls(true);
         s.setDisplayZoomControls(false);
         s.setMediaPlaybackRequiresUserGesture(false);
+        // Space/tautan muse.ai sering dibuka via window.open/target=_blank.
+        // Tanpa multiple windows, ketukan itu tidak terjadi apa-apa.
+        s.setSupportMultipleWindows(true);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
         try { CookieManager.getInstance().setAcceptCookie(true); } catch (Exception ignored) {}
 
         wv.setWebViewClient(new WebViewClient() {
@@ -857,15 +883,23 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPageFinished(WebView view, String url) {
-                if (url != null && url.contains("muse.ai")) scan(a.id, view, false);
+                if (!isChild && url != null && url.contains("muse.ai")) scan(a.id, view, false);
             }
         });
         wv.setWebChromeClient(new WebChromeClient() {
             @Override public void onProgressChanged(WebView view, int p) {
-                if (progress != null && a.id.equals(workspaceId)) {
-                    progress.setProgress(p);
-                    progress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
+                ProgressBar pb = isChild ? childProgress : progress;
+                if (pb != null && (isChild || a.id.equals(workspaceId))) {
+                    pb.setProgress(p);
+                    pb.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
                 }
+            }
+            @Override public boolean onCreateWindow(WebView view, boolean isDialog,
+                                                      boolean isUserGesture, Message resultMsg) {
+                return createChildWindow(a, resultMsg);
+            }
+            @Override public void onCloseWindow(WebView window) {
+                closeChildWindow(window);
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb,
                                                        FileChooserParams params) {
@@ -883,9 +917,75 @@ public class MainActivity extends Activity {
         });
         wv.setDownloadListener((url, ua, disposition, mime, len) ->
             enqueueDownload(a.id, wv, url, ua, disposition, mime));
-        warm.put(a.id, wv);
-        wv.loadUrl(BASE_URL);
-        return wv;
+    }
+
+    // Popup/new window (mis. Space muse.ai): child WebView dengan profil
+    // akun yang sama, ditampilkan sebagai overlay penuh di workspace.
+    boolean createChildWindow(Account a, Message resultMsg) {
+        if (workspaceHolder == null || !"workspace".equals(screen)
+                || !a.id.equals(workspaceId)) return false;
+        if (childWindows.size() >= 3) {
+            toast("Terlalu banyak jendela terbuka, tutup dulu salah satu");
+            return false;
+        }
+        WebView child = new WebView(this);
+        ProgressBar pb = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        pb.setMax(100);
+        configureWebView(child, a, pb, true);
+
+        LinearLayout overlay = new LinearLayout(this);
+        overlay.setOrientation(LinearLayout.VERTICAL);
+        overlay.setBackgroundColor(0xFF0B100D);
+        LinearLayout bar = row();
+        bar.setBackgroundColor(0xFF121A16);
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        Button close = btn("✕ Tutup", 0xFF0E7C66, Color.WHITE);
+        close.setOnClickListener(v -> closeChildWindow(child));
+        bar.addView(close);
+        TextView title = tv("Ruang / jendela baru — " + a.label, 14, Color.WHITE, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMargins(dp(10), 0, dp(6), 0);
+        title.setLayoutParams(tlp);
+        bar.addView(title);
+        overlay.addView(bar);
+        overlay.addView(pb, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+        overlay.addView(child, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        workspaceHolder.addView(overlay, new FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        childWindows.add(child);
+        childOverlays.put(child, overlay);
+        childAccountId = a.id;
+        WebView.WebViewTransport transport = (WebView.WebViewTransport) resultMsg.obj;
+        transport.setWebView(child);
+        resultMsg.sendToTarget();
+        return true;
+    }
+
+    void closeChildWindow(WebView child) {
+        if (child == null) return;
+        childWindows.remove(child);
+        View overlay = childOverlays.remove(child);
+        if (childWindows.isEmpty()) childAccountId = null;
+        try {
+            if (overlay != null && overlay.getParent() instanceof ViewGroup)
+                ((ViewGroup) overlay.getParent()).removeView(overlay);
+            if (child.getParent() instanceof ViewGroup)
+                ((ViewGroup) child.getParent()).removeView(child);
+            child.stopLoading();
+            child.loadUrl("about:blank");
+            child.clearHistory();
+            child.removeAllViews();
+            child.destroy();
+        } catch (Exception ignored) {}
+    }
+
+    void closeChildWindows() {
+        for (WebView child : new ArrayList<>(childWindows)) closeChildWindow(child);
+        childAccountId = null;
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -1369,6 +1469,7 @@ public class MainActivity extends Activity {
     }
 
     void destroyWebView(String id) {
+        if (id != null && id.equals(childAccountId)) closeChildWindows();
         WebView w = warm.remove(id);
         if (w == null) return;
         try {

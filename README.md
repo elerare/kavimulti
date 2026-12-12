@@ -9,10 +9,10 @@ lampiran blob/data, dan updater dalam aplikasi yang terverifikasi.
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.1.4** (versionCode 6) • package `com.jason.kavimulti`
+Versi saat ini: **v1.1.5** (versionCode 7) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.1.4.apk`:
-`7233ef36c79a1dd591c5c5589456ef06601c1d1a35292bd57a36abadba85e258`
+SHA-256 `KaviMulti-v1.1.5.apk`:
+`bf2de3e65e242624688e2c77d4c0e41c246db592943d2b4720a62542409275c4`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -29,10 +29,10 @@ Source tinggal di repo ini; tiap update diterbitkan sebagai GitHub Release.
    lalu build APK release yang ditandatangani keystore pribadi yang sama
    (lihat Build). **Keystore tidak pernah masuk repo/GitHub.**
 2. Buat `update.json` untuk rilis itu, contoh:
-   `{"versionCode":7,"versionName":"1.1.5","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.1.5/KaviMulti-v1.1.5.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
-   (`sha256sum KaviMulti-v1.1.5.apk` untuk mengambil hash-nya.)
-3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.1.5`,
-   lampirkan `KaviMulti-v1.1.5.apk` **dan** `update.json`, lalu Publish.
+   `{"versionCode":8,"versionName":"1.1.6","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.1.6/KaviMulti-v1.1.6.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
+   (`sha256sum KaviMulti-v1.1.6.apk` untuk mengambil hash-nya.)
+3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.1.6`,
+   lampirkan `KaviMulti-v1.1.6.apk` **dan** `update.json`, lalu Publish.
 4. Di aplikasi: **Setelan → Update aplikasi**, isi URL repo saja, contoh
    `https://github.com/elerare/kavimulti`, ketuk **Simpan URL** / **Cek Update**
    (boleh juga aktifkan cek otomatis saat dibuka). Aplikasi menerjemahkannya
@@ -63,6 +63,15 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.1.5
+- Bugfix: Space/tautan muse.ai yang dibuka lewat `window.open`/
+  `target=_blank` sekarang benar-benar terbuka. WebView mengaktifkan
+  multiple windows dan `onCreateWindow` membuat child WebView dengan profil
+  akun yang sama (cookie/login akun itu juga), ditampilkan sebagai overlay
+  penuh dengan tombol "✕ Tutup"; Back menutup child dulu, ganti akun/keluar
+  workspace membersihkan child, maks 3 child. Sebelumnya ketukan Space
+  tidak terjadi apa-apa.
 
 ## Perubahan v1.1.4
 - Menu quick-bar workspace dihapus sepenuhnya atas permintaan Jason: tidak
