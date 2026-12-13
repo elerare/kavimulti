@@ -4,17 +4,17 @@ Aplikasi Android pribadi untuk Thoriq: container multi-akun muse.ai dengan
 isolasi sesi per profil WebView, daftar akun model inbox (pencarian, filter,
 bar kuota, badge persetujuan), mode malam Terang/Gelap/Ikut sistem, popup
 kuota (best-effort dari halaman/sesi muse.ai akun sendiri), badge pesan
-masuk dan approval, tab Sesi, monitor RAM/Ops/grafik aktivitas 7 hari,
+masuk dan approval, monitor RAM/Ops/grafik aktivitas 7 hari,
 unduhan lampiran blob/data, tab Ruang Tim (grup web Thoriq + Kavi + Gesho
 + Gemini), dan updater dalam aplikasi yang terverifikasi.
 
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.3.0** (versionCode 12) • package `com.jason.kavimulti`
+Versi saat ini: **v1.3.1** (versionCode 13) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.3.0.apk`:
-`3622077aa35b843d89e9719b6b6973d2a100130ba6cdc8c1077d6c38e33bf391`
+SHA-256 `KaviMulti-v1.3.1.apk`:
+`dcecbce292872e655e51de40f4b4c2bfa766b420799ab8b37f6267ca2564f5d0`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -65,6 +65,25 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.3.1
+- Perbaikan pembacaan kuota yang tidak terbaca walau sudah Sync: pola
+  persen mingguan sekarang menangkap "% of free weekly limit", "% of
+  weekly limit", "batas mingguan", "% used"/"% terpakai" generik, dan
+  field JSON sesi yang jalurnya menyebut weekly/quota/limit. Persen
+  "Additional tokens" dibaca terpisah, tidak lagi tertukar dengan
+  mingguan. Teks reset Inggris dan Indonesia sama-sama ditangkap.
+- Sync memberi umpan balik jujur: scan ulang tertunda 4 detik sesudah
+  fetch `/api/session` agar hasilnya kebaca, lalu toast menyebut kuota
+  yang terbaca atau menyarankan membuka panel Usage bila belum ketemu.
+- Tab Sesi dihapus (tab bawah: Akun/Tim/Monitor/Setelan). Dari Tim,
+  tab Akun kembali ke chat yang sedang dibuka; dari chat, tab Akun
+  ke daftar akun.
+- Bagian Log web dihapus dari Setelan beserta kode pencatatnya.
+- Dua akun pertama bernama/urutan tetap: Kavi (foto profil avatar asli
+  Muse/Jolly bawaan, tampil bulat), lalu Gesho (inisial G sampai foto
+  dipilih). Foto profil per akun bisa diganti dari galeri lewat menu
+  tahan akun > Ganti foto profil; tersimpan kecil di data akun.
 
 ## Perubahan v1.3.0
 - Layar Akun diganti model **Daftar Inbox** (pilihan Thoriq): header +
