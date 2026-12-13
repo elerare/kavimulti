@@ -10,10 +10,10 @@ updater dalam aplikasi yang terverifikasi.
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.2.0** (versionCode 10) • package `com.jason.kavimulti`
+Versi saat ini: **v1.2.1** (versionCode 11) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.2.0.apk`:
-`ea0335b355b3fa8ca32890fee8240855e39f9323020cbff51081707ea265de81`
+SHA-256 `KaviMulti-v1.2.1.apk`:
+`90016db71e241654fa8a03289df5c8e8e009c602eefc0721641270818a775918`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -30,10 +30,10 @@ Source tinggal di repo ini; tiap update diterbitkan sebagai GitHub Release.
    lalu build APK release yang ditandatangani keystore pribadi yang sama
    (lihat Build). **Keystore tidak pernah masuk repo/GitHub.**
 2. Buat `update.json` untuk rilis itu, contoh:
-   `{"versionCode":10,"versionName":"1.2.0","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.2.0/KaviMulti-v1.2.0.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
-   (`sha256sum KaviMulti-v1.2.0.apk` untuk mengambil hash-nya.)
-3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.2.0`,
-   lampirkan `KaviMulti-v1.2.0.apk` **dan** `update.json`, lalu Publish.
+   `{"versionCode":11,"versionName":"1.2.1","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.2.1/KaviMulti-v1.2.1.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
+   (`sha256sum KaviMulti-v1.2.1.apk` untuk mengambil hash-nya.)
+3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.2.1`,
+   lampirkan `KaviMulti-v1.2.1.apk` **dan** `update.json`, lalu Publish.
 4. Di aplikasi: **Setelan → Update aplikasi**, isi URL repo saja, contoh
    `https://github.com/elerare/kavimulti`, ketuk **Simpan URL** / **Cek Update**
    (boleh juga aktifkan cek otomatis saat dibuka). Aplikasi menerjemahkannya
@@ -64,6 +64,15 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.2.1
+- Perbaikan tombol lampiran 📎 yang tidak bereaksi di tab Tim: WebView
+  Ruang Tim kini punya `onShowFileChooser` (pemilih file Android) sama
+  seperti WebView akun Muse dan popup-nya, lewat satu helper bersama.
+  Satu file per pilihan; tipe mengikuti atribut `accept` halaman
+  (gambar/video/file umum). Akses konten di tab Tim diaktifkan agar file
+  pilihan (`content://`) bisa dibaca saat diunggah. Bila pemilih gagal
+  dibuka, muncul toast dan tercatat di Log web.
 
 ## Perubahan v1.2.0
 - Tab bawah baru **Tim** (Ruang Tim) di samping Akun/Sesi/Monitor/Setelan:

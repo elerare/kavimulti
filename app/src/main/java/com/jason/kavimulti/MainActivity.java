@@ -106,8 +106,8 @@ public class MainActivity extends Activity {
     static final String TIM_PROFILE = "ruang-tim";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 10;
-    static final String CURRENT_VERSION_NAME = "1.2.0";
+    static final int CURRENT_VERSION_CODE = 11;
+    static final String CURRENT_VERSION_NAME = "1.2.1";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
@@ -933,7 +933,9 @@ public class MainActivity extends Activity {
         s.setDatabaseEnabled(true);
         s.setCacheMode(WebSettings.LOAD_DEFAULT);
         s.setAllowFileAccess(false);
-        s.setAllowContentAccess(false);
+        // Perlu true agar file pilihan pemilih Android (content://) bisa
+        // dibaca WebView saat diunggah lewat tombol lampiran Ruang Tim.
+        s.setAllowContentAccess(true);
         // Ruang Tim murni https satu host: mixed content ditolak penuh.
         // Cleartext di manifest tetap mati.
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -1047,6 +1049,10 @@ public class MainActivity extends Activity {
                     timProgress.setProgress(p);
                     timProgress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
                 }
+            }
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb,
+                                                       FileChooserParams params) {
+                return showFileChooser(cb, params);
             }
         });
         wv.setDownloadListener((url, ua, disposition, mime, len) ->
@@ -1243,16 +1249,7 @@ public class MainActivity extends Activity {
             }
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> cb,
                                                        FileChooserParams params) {
-                if (fileCallback != null) fileCallback.onReceiveValue(null);
-                fileCallback = cb;
-                try {
-                    Intent intent = params.createIntent();
-                    startActivityForResult(intent, FILE_CHOOSER);
-                    return true;
-                } catch (Exception e) {
-                    fileCallback = null;
-                    return false;
-                }
+                return showFileChooser(cb, params);
             }
         });
         wv.setDownloadListener((url, ua, disposition, mime, len) ->
@@ -1326,6 +1323,50 @@ public class MainActivity extends Activity {
     void closeChildWindows() {
         for (WebView child : new ArrayList<>(childWindows)) closeChildWindow(child);
         childAccountId = null;
+    }
+
+    // Pemilih file Android untuk <input type=file> di semua WebView
+    // (akun Muse, popup, dan tab Tim/Ruang Tim). Tanpa onShowFileChooser,
+    // tombol lampiran halaman web tidak bereaksi sama sekali di WebView.
+    // Satu file; tipe mengikuti atribut accept halaman (gambar/video/file
+    // umum), tanpa accept berarti semua tipe boleh dipilih.
+    boolean showFileChooser(ValueCallback<Uri[]> cb, WebChromeClient.FileChooserParams params) {
+        if (fileCallback != null) fileCallback.onReceiveValue(null);
+        fileCallback = cb;
+        try {
+            Intent intent = params.createIntent();
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            String[] accept = params.getAcceptTypes();
+            java.util.List<String> mimes = new ArrayList<>();
+            if (accept != null) {
+                for (String a : accept) {
+                    if (a == null) continue;
+                    for (String part : a.split(",")) {
+                        String t = part.trim().toLowerCase(Locale.ROOT);
+                        if (t.contains("/")) mimes.add(t);
+                    }
+                }
+            }
+            if (!mimes.isEmpty()) {
+                intent.setType(mimes.size() == 1 ? mimes.get(0) : "*/*");
+                if (mimes.size() > 1)
+                    intent.putExtra(Intent.EXTRA_MIME_TYPES,
+                        mimes.toArray(new String[0]));
+            } else if (intent.getType() == null) {
+                intent.setType("*/*");
+            }
+            startActivityForResult(
+                Intent.createChooser(intent, "Pilih file"), FILE_CHOOSER);
+            return true;
+        } catch (Exception e) {
+            addWebLog("[file] pemilih gagal dibuka: " + e.getClass().getSimpleName());
+            toast("Pemilih file tidak bisa dibuka");
+            if (fileCallback != null) fileCallback.onReceiveValue(null);
+            fileCallback = null;
+            return false;
+        }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
