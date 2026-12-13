@@ -8,8 +8,6 @@ import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
-import android.content.ClipData;
-import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
@@ -21,6 +19,7 @@ import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -113,8 +112,11 @@ public class MainActivity extends Activity {
     static final String TIM_PROFILE = "ruang-tim";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 12;
-    static final String CURRENT_VERSION_NAME = "1.3.0";
+    static final int FOTO_CHOOSER = 42;
+    // Avatar asli Muse (Jolly), versi kecil 160px, untuk akun Kavi.
+    static final String AVATAR_KAVI_B64 = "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";
+    static final int CURRENT_VERSION_CODE = 13;
+    static final String CURRENT_VERSION_NAME = "1.3.1";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
@@ -206,8 +208,7 @@ public class MainActivity extends Activity {
         muatTema();
         if (tema.gelap == sebelum) return;
         terapkanTema();
-        if ("sessions".equals(screen)) showSessions();
-        else if ("monitor".equals(screen)) showMonitor();
+        if ("monitor".equals(screen)) showMonitor();
         else if ("settings".equals(screen)) showSettings();
         else if ("home".equals(screen)) showHome();
         // workspace/tim: isi WebView tidak diubah; bar/nav menyusul saat
@@ -224,6 +225,7 @@ public class MainActivity extends Activity {
         String id, label;
         int color, unread, approvals;
         String detectedName = "", vmStatus = "", scheduledTasks = "";
+        String foto = ""; // foto profil pilihan pengguna (base64 JPEG kecil)
         boolean expired;
         long createdAt;
         int weeklyPct = -1, addPct = -1;
@@ -266,6 +268,7 @@ public class MainActivity extends Activity {
     LinearLayout content;
     int frontIndex = 0;
     String workspaceId = null;
+    String lastWorkspaceId = null;
     String screen = "home";
     ValueCallback<Uri[]> fileCallback;
     ProgressBar progress;
@@ -277,10 +280,8 @@ public class MainActivity extends Activity {
     String childAccountId = null;
     boolean multiProfile;
     String monitorExtra = "";
-    String sessionFilter = "all";
     String updateStatus = "";
     boolean updateChecking;
-    final List<String> webLog = new ArrayList<>();
 
     final Runnable poller = new Runnable() {
         @Override public void run() {
@@ -298,7 +299,6 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         prefs = getSharedPreferences("kavi_multi", MODE_PRIVATE);
         muatTema();
-        loadWebLog();
         multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
         loadAccounts();
         createChannel();
@@ -366,7 +366,8 @@ public class MainActivity extends Activity {
         accounts.clear();
         String raw = prefs.getString("accounts", null);
         if (raw == null) {
-            accounts.add(new Account("profile_1", "Akun 1", 0));
+            accounts.add(new Account("profile_1", "Kavi", 0));
+            accounts.add(new Account("profile_gesho", "Gesho", 1));
             saveAccounts(); return;
         }
         try {
@@ -386,10 +387,16 @@ public class MainActivity extends Activity {
                 a.scheduledTasks = o.optString("scheduledTasks", "");
                 a.expired = o.optBoolean("expired", false);
                 a.createdAt = o.optLong("createdAt", 0);
+                a.foto = o.optString("foto", "");
                 accounts.add(a);
             }
         } catch (Exception ignored) {}
-        if (accounts.isEmpty()) accounts.add(new Account("profile_1", "Akun 1", 0));
+        if (accounts.isEmpty()) accounts.add(new Account("profile_1", "Kavi", 0));
+        // Nama/urutan tetap dua akun pertama: Kavi, lalu Gesho.
+        accounts.get(0).label = "Kavi";
+        if (accounts.size() == 1)
+            accounts.add(new Account("profile_gesho", "Gesho", 1));
+        else accounts.get(1).label = "Gesho";
         frontIndex = Math.min(prefs.getInt("front", 0), accounts.size() - 1);
         if (frontIndex < 0) frontIndex = 0;
     }
@@ -400,6 +407,7 @@ public class MainActivity extends Activity {
             for (Account a : accounts) {
                 JSONObject o = new JSONObject();
                 o.put("id", a.id); o.put("label", a.label); o.put("color", a.color);
+                o.put("foto", a.foto);
                 o.put("unread", a.unread); o.put("weeklyPct", a.weeklyPct); o.put("addPct", a.addPct);
                 o.put("weeklyReset", a.weeklyReset); o.put("addLeft", a.addLeft);
                 o.put("lastOpened", a.lastOpened);
@@ -472,9 +480,6 @@ public class MainActivity extends Activity {
         if ("home".equals(key)) {
             c.drawCircle(12*u, 8*u, 3.6f*u, paint);
             c.drawArc(new RectF(5*u, 13*u, 19*u, 24*u), 180, 180, false, paint);
-        } else if ("sessions".equals(key)) {
-            c.drawRoundRect(new RectF(6*u, 4*u, 18*u, 20*u), 2*u, 2*u, paint);
-            c.drawLine(6*u, 9*u, 18*u, 9*u, paint);
         } else if ("tim".equals(key)) {
             c.drawCircle(9*u, 9*u, 3f*u, paint);
             c.drawArc(new RectF(3.5f*u, 13*u, 14.5f*u, 23*u), 180, 180, false, paint);
@@ -534,7 +539,7 @@ public class MainActivity extends Activity {
         LinearLayout nav = row();
         nav.setBackgroundColor(tema.permukaan);
         nav.setPadding(dp(8), dp(6), dp(8), dp(8));
-        String[][] items = {{"home", "Akun"}, {"sessions", "Sesi"}, {"tim", "Tim"},
+        String[][] items = {{"home", "Akun"}, {"tim", "Tim"},
             {"monitor", "Monitor"}, {"settings", "Setelan"}};
         int totalBadge = 0;
         for (Account a : accounts) totalBadge += a.unread + a.approvals;
@@ -580,8 +585,15 @@ public class MainActivity extends Activity {
             item.setLayoutParams(lp);
             final String target = it[0];
             item.setOnClickListener(v -> {
-                if ("home".equals(target)) showHome();
-                else if ("sessions".equals(target)) showSessions();
+                if ("home".equals(target)) {
+                    // Dari Tim/Monitor/Setelan, tab Akun kembali ke chat
+                    // yang sedang dibuka; dari chat, tab Akun ke daftar.
+                    Account terakhir = lastWorkspaceId == null ? null : byId(lastWorkspaceId);
+                    if (terakhir != null && warm.containsKey(terakhir.id)
+                            && !"home".equals(screen) && !"workspace".equals(screen))
+                        openWorkspace(terakhir);
+                    else showHome();
+                }
                 else if ("tim".equals(target)) showTim();
                 else if ("monitor".equals(target)) showMonitor();
                 else showSettings();
@@ -870,7 +882,23 @@ public class MainActivity extends Activity {
         return r;
     }
 
-    TextView avatar(Account a, int size) {
+    View avatar(Account a, int size) {
+        String b64 = !a.foto.isEmpty() ? a.foto
+            : ("Kavi".equals(a.label) ? AVATAR_KAVI_B64 : "");
+        if (!b64.isEmpty()) {
+            try {
+                byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+                Bitmap bmp = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+                if (bmp != null) {
+                    android.widget.ImageView iv = new android.widget.ImageView(this);
+                    iv.setImageBitmap(bulat(bmp));
+                    iv.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                    iv.setContentDescription("Foto profil " + a.label);
+                    iv.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
+                    return iv;
+                }
+            } catch (Exception ignored) {}
+        }
         TextView av = tv(a.initial(), size / 2, 0xFFFFFFFF, true);
         av.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
@@ -879,6 +907,33 @@ public class MainActivity extends Activity {
         av.setBackground(g);
         av.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         return av;
+    }
+
+    static Bitmap bulat(Bitmap src) {
+        int n = Math.min(src.getWidth(), src.getHeight());
+        Bitmap kotak = Bitmap.createBitmap(src,
+            (src.getWidth() - n) / 2, (src.getHeight() - n) / 2, n, n);
+        Bitmap out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(out);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        c.drawCircle(n / 2f, n / 2f, n / 2f, paint);
+        paint.setXfermode(new android.graphics.PorterDuffXfermode(
+            android.graphics.PorterDuff.Mode.SRC_IN));
+        c.drawBitmap(kotak, 0, 0, paint);
+        return out;
+    }
+
+    String fotoAccountId = null;
+    void pilihFoto(Account a) {
+        fotoAccountId = a.id;
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("image/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(
+                Intent.createChooser(intent, "Pilih foto profil " + a.label), FOTO_CHOOSER);
+        } catch (Exception e) { toast("Galeri tidak bisa dibuka"); }
     }
 
     void quotaDialog(Account a) {
@@ -891,7 +946,7 @@ public class MainActivity extends Activity {
             .setNeutralButton("Sync", (d, w) -> {
                 WebView wv = warm.get(a.id);
                 if (wv == null) toast("Buka akun dulu untuk sync kuota");
-                else { scan(a.id, wv, false); toast("Menyinkronkan…"); }
+                else { scan(a.id, wv, false, 1); toast("Menyinkronkan…"); }
             })
             .setNegativeButton("Tutup", null)
             .show();
@@ -920,16 +975,17 @@ public class MainActivity extends Activity {
     }
 
     void accountMenu(Account a) {
-        String[] items = {"Buka akun", "Ganti nama", "Ganti warna", "Reset sesi", "Hapus akun"};
+        String[] items = {"Buka akun", "Ganti nama", "Ganti foto profil", "Ganti warna", "Reset sesi", "Hapus akun"};
         dialog()
             .setTitle(a.label)
             .setItems(items, (d, which) -> {
                 if (which == 0) openWorkspace(a);
                 else if (which == 1) renameDialog(a);
-                else if (which == 2) {
+                else if (which == 2) pilihFoto(a);
+                else if (which == 3) {
                     a.color = (a.color + 1) % PALETTES.length;
                     saveAccounts(); showHome();
-                } else if (which == 3) resetSessionDialog(a);
+                } else if (which == 4) resetSessionDialog(a);
                 else deleteDialog(a);
             })
             .show();
@@ -1036,7 +1092,7 @@ public class MainActivity extends Activity {
         cancelNotification(a.id); cancelApprovalNotification(a.id);
         saveAccounts();
         toast("Sesi " + a.label + " direset");
-        if ("sessions".equals(screen)) showSessions(); else showHome();
+        showHome();
     }
 
     // ---------- workspace / WebView ----------
@@ -1052,6 +1108,7 @@ public class MainActivity extends Activity {
         }
         closeChildWindows();
         workspaceId = a.id;
+        lastWorkspaceId = a.id;
         a.unread = 0;
         recordStat("opens");
         a.lastOpened = "Terakhir dibuka barusan";
@@ -1094,7 +1151,7 @@ public class MainActivity extends Activity {
         Button sync = btn("Sync", tema.wadah, tema.teks);
         sync.setOnClickListener(v -> {
             WebView w = warm.get(a.id);
-            if (w != null) { scan(a.id, w, false); toast("Sync kuota…"); }
+            if (w != null) { scan(a.id, w, false, 1); toast("Sync kuota…"); }
         });
         LinearLayout.LayoutParams syLp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -1279,8 +1336,6 @@ public class MainActivity extends Activity {
                     // Sama seperti workspace: navigasi blob/data bukan unduhan,
                     // biarkan WebView memuatnya; unduhan sebenarnya lewat
                     // DownloadListener.
-                    addWebLog("[tim/navigasi] " + scheme + ": dibiarkan dimuat WebView"
-                        + " main=" + req.isForMainFrame());
                     return false;
                 }
                 if ("http".equals(scheme)) {
@@ -1310,25 +1365,17 @@ public class MainActivity extends Activity {
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest req,
                                                   WebResourceError err) {
-                addWebLog("[tim/error] kode=" + err.getErrorCode() + " " + err.getDescription()
-                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest req,
                                                       WebResourceResponse resp) {
-                addWebLog("[tim/http] " + resp.getStatusCode() + " " + resp.getReasonPhrase()
-                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler,
                                                      SslError err) {
-                addWebLog("[tim/ssl] kode=" + err.getPrimaryError() + " " + safeUrl(err.getUrl()));
                 handler.cancel();
             }
         });
         wv.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage cm) {
-                addWebLog("[tim/konsol/" + cm.messageLevel() + "] "
-                    + safeConsoleText(cm.message())
-                    + " @" + safeUrl(cm.sourceId()) + ":" + cm.lineNumber());
                 return true;
             }
             @Override public void onProgressChanged(WebView view, int p) {
@@ -1346,61 +1393,6 @@ public class MainActivity extends Activity {
             enqueueDownload(TIM_PROFILE, wv, url, ua, disposition, mime));
     }
 
-
-    // ---------- log web diagnostik (tanpa cookie/token/query) ----------
-    void loadWebLog() {
-        webLog.clear();
-        try {
-            JSONArray arr = new JSONArray(prefs.getString("webLog", "[]"));
-            for (int i = 0; i < arr.length(); i++) webLog.add(arr.optString(i, ""));
-        } catch (Exception ignored) {}
-        while (webLog.size() > 50) webLog.remove(0);
-    }
-
-    void addWebLog(String entry) {
-        try {
-            String time = new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date());
-            webLog.add(time + " " + entry);
-            while (webLog.size() > 50) webLog.remove(0);
-            JSONArray arr = new JSONArray();
-            for (String e : webLog) arr.put(e);
-            if (prefs != null) prefs.edit().putString("webLog", arr.toString()).apply();
-        } catch (Exception ignored) {}
-    }
-
-    // URL untuk log: cukup scheme+host+path. Query/fragment (bisa berisi
-    // token) dan userinfo tidak pernah dicatat.
-    static String safeUrl(String raw) {
-        if (raw == null || raw.isEmpty()) return "(tanpa URL)";
-        try {
-            Uri u = Uri.parse(raw);
-            String scheme = u.getScheme() == null ? "" : u.getScheme().toLowerCase(Locale.ROOT);
-            if (!"https".equals(scheme) && !"http".equals(scheme)) return scheme + ":…";
-            String host = u.getHost() == null ? "?" : u.getHost();
-            String path = u.getPath() == null ? "" : u.getPath();
-            if (path.length() > 120) path = path.substring(0, 120) + "…";
-            return scheme + "://" + host + path;
-        } catch (Exception e) {
-            return "(URL tidak terbaca)";
-        }
-    }
-
-    // Pesan konsol bisa memuat URL ber-token: sanitasi URL di dalamnya,
-    // lalu potong agar log tetap ringkas.
-    static String safeConsoleText(String msg) {
-        if (msg == null) return "";
-        String out = msg.replaceAll("https?://[^\\s'\"\\)\\]]+", "URL");
-        out = out.replaceAll("[A-Za-z0-9_\\-]{40,}", "[panjang]");
-        if (out.length() > 300) out = out.substring(0, 300) + "…";
-        return out;
-    }
-
-    String webLogText() {
-        if (webLog.isEmpty()) return "(log kosong — buka Space dulu, lalu kembali ke sini)";
-        StringBuilder b = new StringBuilder();
-        for (String e : webLog) b.append(e).append("\n");
-        return b.toString().trim();
-    }
 
     void configureWebView(WebView wv, Account a, ProgressBar childProgress, boolean isChild) {
         if (multiProfile) {
@@ -1473,8 +1465,6 @@ public class MainActivity extends Activity {
                     // memuatnya seperti browser biasa agar Space tampil.
                     // Unduhan blob/data yang sebenarnya tetap masuk lewat
                     // DownloadListener -> enqueueDownload di bawah.
-                    addWebLog("[navigasi] " + scheme + ": dibiarkan dimuat WebView"
-                        + " main=" + req.isForMainFrame());
                     return false;
                 }
                 if ("http".equals(scheme)) {
@@ -1498,26 +1488,18 @@ public class MainActivity extends Activity {
             }
             @Override public void onReceivedError(WebView view, WebResourceRequest req,
                                                   WebResourceError err) {
-                addWebLog("[error] kode=" + err.getErrorCode() + " " + err.getDescription()
-                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
             }
             @Override public void onReceivedHttpError(WebView view, WebResourceRequest req,
                                                       WebResourceResponse resp) {
-                addWebLog("[http] " + resp.getStatusCode() + " " + resp.getReasonPhrase()
-                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
             }
             @Override public void onReceivedSslError(WebView view, SslErrorHandler handler,
                                                      SslError err) {
                 // Dicatat saja; sertifikat bermasalah tetap ditolak, tidak di-bypass.
-                addWebLog("[ssl] kode=" + err.getPrimaryError() + " " + safeUrl(err.getUrl()));
                 handler.cancel();
             }
         });
         wv.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onConsoleMessage(ConsoleMessage cm) {
-                addWebLog("[konsol/" + cm.messageLevel() + "] "
-                    + safeConsoleText(cm.message())
-                    + " @" + safeUrl(cm.sourceId()) + ":" + cm.lineNumber());
                 return true;
             }
             @Override public void onProgressChanged(WebView view, int p) {
@@ -1648,7 +1630,6 @@ public class MainActivity extends Activity {
                 Intent.createChooser(intent, "Pilih file"), FILE_CHOOSER);
             return true;
         } catch (Exception e) {
-            addWebLog("[file] pemilih gagal dibuka: " + e.getClass().getSimpleName());
             toast("Pemilih file tidak bisa dibuka");
             if (fileCallback != null) fileCallback.onReceiveValue(null);
             fileCallback = null;
@@ -1671,6 +1652,28 @@ public class MainActivity extends Activity {
             }
             fileCallback.onReceiveValue(result);
             fileCallback = null;
+        }
+        if (requestCode == FOTO_CHOOSER && resultCode == RESULT_OK
+                && data != null && data.getData() != null && fotoAccountId != null) {
+            Account a = byId(fotoAccountId);
+            fotoAccountId = null;
+            if (a != null) {
+                try (java.io.InputStream in =
+                        getContentResolver().openInputStream(data.getData())) {
+                    Bitmap bmp = BitmapFactory.decodeStream(in);
+                    if (bmp == null) { toast("Foto tidak terbaca"); return; }
+                    int n = Math.min(bmp.getWidth(), bmp.getHeight());
+                    Bitmap kotak = Bitmap.createBitmap(bmp,
+                        (bmp.getWidth() - n) / 2, (bmp.getHeight() - n) / 2, n, n);
+                    Bitmap kecil = Bitmap.createScaledBitmap(kotak, 192, 192, true);
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    kecil.compress(Bitmap.CompressFormat.JPEG, 82, bos);
+                    a.foto = android.util.Base64.encodeToString(
+                        bos.toByteArray(), android.util.Base64.NO_WRAP);
+                    saveAccounts(); showHome();
+                    toast("Foto profil " + a.label + " diganti");
+                } catch (Exception e) { toast("Foto tidak terbaca"); }
+            }
         }
     }
 
@@ -2179,20 +2182,48 @@ public class MainActivity extends Activity {
     static final String SCAN_JS =
         "(function(){try{"
         + "if(!location.hostname||location.hostname.indexOf('muse.ai')===-1)return JSON.stringify({skip:1});"
-        // Kick off a same-origin session fetch (own account only); result is
-        // picked up by the next scan. Nothing leaves muse.ai.
+        // Kick off a same-origin session fetch (own account only); the manual
+        // Sync path rescans after a delay so this result is picked up.
+        // Nothing leaves muse.ai.
         + "try{if(!window.__kaviFetchAt||Date.now()-window.__kaviFetchAt>60000){window.__kaviFetchAt=Date.now();"
         + "fetch('/api/session',{credentials:'same-origin',headers:{'Accept':'application/json'}})"
-        + ".then(function(r){return r.text();}).then(function(x){window.__kaviSession=x.slice(0,20000);})"
+        + ".then(function(r){return r.text();}).then(function(x){window.__kaviSession=x.slice(0,40000);})"
         + ".catch(function(){});}}catch(e){}"
         + "var t=(document.body?document.body.innerText:'')||'';"
         + "var sess=window.__kaviSession||'';"
         + "var all=t+'\\n'+sess;"
-        + "var pcts=[],re=/(\\d{1,3})\\s*%\\s*used/gi,m;"
-        + "while((m=re.exec(all))&&pcts.length<4)pcts.push(parseInt(m[1],10));"
-        + "var reset='',rm=all.match(/weekly limit resets?(?: on)?\\s+([^\\n\"]+)/i);"
-        + "if(rm)reset=rm[1].trim();"
-        + "var left='',lm=all.match(/\\(([^)]*(?:left|tokens)[^)]*)\\)/i);"
+        + "var diag=[];"
+        // --- weekly percent: explicit weekly-limit phrasing first ---
+        + "var weekly=-1,wm=all.match(/(\\d{1,3})(?:\\.\\d+)?\\s*%\\s*of\\s+(?:the\\s+)?(?:free\\s+)?weekly\\s+limit/i)"
+        + "||all.match(/weekly\\s+limit[^%\\n]{0,60}?(\\d{1,3})(?:\\.\\d+)?\\s*%/i)"
+        + "||all.match(/(\\d{1,3})(?:\\.\\d+)?\\s*%\\s*(?:dari\\s+)?batas\\s+mingguan/i)"
+        + "||all.match(/batas\\s+mingguan[^%\\n]{0,60}?(\\d{1,3})(?:\\.\\d+)?\\s*%/i);"
+        + "if(wm){weekly=parseInt(wm[1],10);diag.push('weekly:teks');}"
+        // --- additional tokens percent (kept separate from weekly) ---
+        + "var add=-1,adm=all.match(/additional\\s+tokens?\\s*:?\\s*(\\d{1,3})(?:\\.\\d+)?\\s*%\\s*used/i)"
+        + "||all.match(/(\\d{1,3})(?:\\.\\d+)?\\s*%\\s*used[^\\n]{0,40}additional\\s+tokens?/i)"
+        + "||all.match(/token\\s+tambahan\\s*:?\\s*(\\d{1,3})(?:\\.\\d+)?\\s*%\\s*terpakai/i);"
+        + "if(adm){add=parseInt(adm[1],10);diag.push('additional:teks');}"
+        // --- generic % used / % terpakai, skipping additional-token context ---
+        + "if(weekly<0){var re=/(\\d{1,3})(?:\\.\\d+)?\\s*%\\s*(?:used|terpakai)/gi,m;"
+        + "while((m=re.exec(all))){var ctx=all.slice(Math.max(0,m.index-60),m.index+40).toLowerCase();"
+        + "if(ctx.indexOf('additional')===-1&&ctx.indexOf('tambahan')===-1){weekly=parseInt(m[1],10);diag.push('weekly:generik');break;}}}"
+        // --- JSON session fields: only keys whose path mentions weekly/quota/limit ---
+        + "if(weekly<0&&sess){try{var root=JSON.parse(sess),found=-1;"
+        + "var walk=function(o,path,depth){if(found>=0||depth>6||!o||typeof o!=='object')return;"
+        + "for(var k in o){var v=o[k],np=path+'/'+k.toLowerCase();"
+        + "if(typeof v==='number'&&/(weekly|quota|limit)/.test(np)&&/(percent|pct|usage|used|fraction)/.test(np)){"
+        + "var n=(v>0&&v<=1)?Math.round(v*100):Math.round(v);if(n>=0&&n<=100){found=n;return;}}"
+        + "if(v&&typeof v==='object')walk(v,np,depth+1);if(found>=0)return;}};"
+        + "walk(root,'',0);if(found>=0){weekly=found;diag.push('weekly:json');}}catch(e){}}"
+        + "if(weekly<0)diag.push('weekly:tidak-ketemu');"
+        + "if(add<0)diag.push('additional:tidak-ketemu');"
+        // --- reset text, English + Indonesian ---
+        + "var reset='',rm=all.match(/weekly\\s+limit\\s+resets?(?:\\s+on)?\\s+([^\\n\"]{3,60})/i)"
+        + "||all.match(/batas\\s+mingguan\\s+(?:di)?reset\\s+(?:pada\\s+)?([^\\n\"]{3,60})/i)"
+        + "||all.match(/reset\\s+batas\\s+mingguan\\s*:?\\s*([^\\n\"]{3,60})/i);"
+        + "if(rm){reset=rm[1].split(/\\.\\s|\\s+Additional|\\s+Token tambahan/i)[0].trim().replace(/[.\\u2022|]+$/,'').trim();diag.push('reset:ketemu');}"
+        + "var left='',lm=all.match(/\\(([^)]*(?:left|tokens?\\s+tersisa)[^)]*)\\)/i);"
         + "if(lm)left=lm[1].trim();"
         + "var approvals=0,am=t.match(/(\\d+)\\s+(?:pending\\s+)?(?:approvals?|persetujuan)/i);"
         + "if(am)approvals=parseInt(am[1],10);"
@@ -2209,11 +2240,18 @@ public class MainActivity extends Activity {
         + "var detected='';"
         + "var nm=sess.match(/\"(?:displayName|companionName|name)\"\\s*:\\s*\"([^\"]{1,60})\"/);"
         + "if(nm)detected=nm[1];"
-        + "return JSON.stringify({len:t.length,tail:t.slice(-160),pcts:pcts,reset:reset,left:left,"
-        + "approvals:approvals,vm:vm,expired:expired,tasks:tasks.join('\\n'),title:title,detected:detected});"
+        + "return JSON.stringify({len:t.length,tail:t.slice(-160),weekly:weekly,add:add,reset:reset,left:left,"
+        + "diag:diag.join(','),approvals:approvals,vm:vm,expired:expired,tasks:tasks.join('\\n'),title:title,detected:detected});"
         + "}catch(e){return JSON.stringify({error:String(e)});}})()";
+    final Map<String, String> lastScanDiag = new HashMap<>();
 
     void scan(String accountId, WebView wv, boolean background) {
+        scan(accountId, wv, background, 0);
+    }
+
+    // manualStage: 0 = otomatis, 1 = Sync ditekan (scan ulang tertunda
+    // agar hasil fetch /api/session kebaca), 2 = hasil akhir Sync.
+    void scan(String accountId, WebView wv, boolean background, int manualStage) {
         if (wv == null) return;
         try {
             wv.evaluateJavascript(SCAN_JS, value -> {
@@ -2225,15 +2263,20 @@ public class MainActivity extends Activity {
                     if (o.optInt("skip", 0) == 1 || o.has("error")) return;
                     Account a = byId(accountId);
                     if (a == null) return;
-                    JSONArray pcts = o.optJSONArray("pcts");
                     boolean changed = false;
-                    if (pcts != null && pcts.length() > 0) {
-                        int w = Math.max(0, Math.min(100, pcts.optInt(0, -1)));
+                    int w = o.optInt("weekly", -1);
+                    if (w >= 0) {
+                        w = Math.max(0, Math.min(100, w));
                         if (w != a.weeklyPct) { a.weeklyPct = w; changed = true; }
-                        if (pcts.length() > 1) {
-                            int ad = Math.max(0, Math.min(100, pcts.optInt(1, -1)));
-                            if (ad != a.addPct) { a.addPct = ad; changed = true; }
-                        }
+                    }
+                    int ad = o.optInt("add", -1);
+                    if (ad >= 0) {
+                        ad = Math.max(0, Math.min(100, ad));
+                        if (ad != a.addPct) { a.addPct = ad; changed = true; }
+                    }
+                    String diag = o.optString("diag", "");
+                    if (!diag.isEmpty() && !diag.equals(lastScanDiag.get(accountId))) {
+                        lastScanDiag.put(accountId, diag);
                     }
                     String reset = o.optString("reset", "");
                     if (!reset.isEmpty() && !reset.equals(a.weeklyReset)) { a.weeklyReset = reset; changed = true; }
@@ -2287,6 +2330,18 @@ public class MainActivity extends Activity {
                     if (changed) {
                         saveAccounts();
                         if ("home".equals(screen)) showHome();
+                    }
+                    if (manualStage == 1) {
+                        handler.postDelayed(() -> scan(accountId, wv, false, 2), 4000);
+                    } else if (manualStage == 2) {
+                        if (a.weeklyPct >= 0) {
+                            toast("Kuota terbaca: " + a.weeklyPct + "% terpakai"
+                                + (a.weeklyReset.isEmpty() ? "" : " · reset " + a.weeklyReset));
+                            if ("home".equals(screen)) showHome();
+                        } else {
+                            toast("Kuota belum ketemu di halaman ini. Buka panel Usage/kuota "
+                                + "di akun ini, lalu tekan Sync lagi.");
+                        }
                     }
                 } catch (Exception ignored) {}
             });
@@ -2361,98 +2416,6 @@ public class MainActivity extends Activity {
             NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
             nm.cancel(notifId(accountId));
         } catch (Exception ignored) {}
-    }
-
-    // ---------- sessions page ----------
-    void showSessions() {
-        ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(tema.latar);
-        LinearLayout page = column(16);
-        scroll.addView(page);
-        page.addView(tv("Sesi", 28, tema.teks, true));
-        page.addView(tv("WebView hangat di RAM dan profil yang cookie-nya tersimpan.",
-            13, tema.teksRedup, false));
-
-        LinearLayout filters = row();
-        filters.setPadding(0, dp(14), 0, dp(6));
-        String[][] fs = {{"all", "Semua"}, {"active", "Aktif"}, {"new", "Baru"}};
-        for (String[] f : fs) {
-            boolean sel = f[0].equals(sessionFilter);
-            Button b = btn(f[1], sel ? tema.primer : tema.wadah, sel ? tema.diPrimer : tema.teks);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(4), 0, dp(4), 0);
-            b.setLayoutParams(lp);
-            final String key = f[0];
-            b.setOnClickListener(v -> { sessionFilter = key; showSessions(); });
-            filters.addView(b);
-        }
-        page.addView(filters);
-
-        Runtime rt = Runtime.getRuntime();
-        long heapUsedMb = (rt.totalMemory() - rt.freeMemory()) / 1048576;
-        long perWarmMb = warm.isEmpty() ? 0 : Math.max(1, heapUsedMb / warm.size());
-        long weekAgo = System.currentTimeMillis() - 7L * 24 * 3600 * 1000;
-        int shown = 0;
-        for (Account a : accounts) {
-            boolean isWarm = warm.containsKey(a.id);
-            boolean isNew = a.createdAt > weekAgo || "Belum dibuka".equals(a.lastOpened);
-            if ("active".equals(sessionFilter) && !isWarm) continue;
-            if ("new".equals(sessionFilter) && !isNew) continue;
-            shown++;
-            LinearLayout card = column(14);
-            card.setBackground(round(tema.permukaan, 16));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.topMargin = dp(10);
-            card.setLayoutParams(clp);
-            LinearLayout top = row();
-            top.addView(avatar(a, 44));
-            LinearLayout names = column(4);
-            names.addView(tv(a.label, 18, tema.teks, true));
-            if (!a.detectedName.isEmpty())
-                names.addView(tv(a.detectedName, 13, tema.teksRedup, false));
-            top.addView(names, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            card.addView(top);
-            StringBuilder info = new StringBuilder();
-            info.append(isWarm ? "RAM aktif (estimasi ~" + perWarmMb + " MB dari heap aplikasi)"
-                               : "Tidak hangat di RAM").append("\n");
-            info.append("Cookie tersimpan: ").append(hasCookie(a) ? "ya" : "tidak / belum login").append("\n");
-            info.append(a.lastOpened);
-            if (a.expired) info.append("\nSESI KEDALUWARSA — login lagi");
-            else if (!a.vmStatus.isEmpty()) info.append("\nVM: ").append(a.vmStatus);
-            if (a.unread > 0) info.append("\n").append(a.unread).append(" pesan belum dibaca");
-            if (a.approvals > 0) info.append("\n").append(a.approvals).append(" approval menunggu");
-            TextView infoTv = tv(info.toString(), 14, tema.teks, false);
-            infoTv.setPadding(0, dp(10), 0, dp(10));
-            card.addView(infoTv);
-            LinearLayout actions = row();
-            Button open = btn("Buka", tema.primer, tema.diPrimer);
-            open.setOnClickListener(v -> openWorkspace(a));
-            actions.addView(open, new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            Button reset = btn("Reset sesi", tema.wadahPeringatan, tema.peringatan);
-            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            rlp.leftMargin = dp(8);
-            reset.setLayoutParams(rlp);
-            reset.setOnClickListener(v -> resetSessionDialog(a));
-            actions.addView(reset);
-            card.addView(actions);
-            page.addView(card);
-        }
-        if (shown == 0) {
-            TextView empty = tv("Tidak ada akun pada filter ini.", 15, tema.teksRedup, false);
-            empty.setPadding(0, dp(18), 0, 0);
-            page.addView(empty);
-        }
-        TextView note = tv("RAM per akun adalah estimasi kasar (heap aplikasi dibagi sesi hangat), "
-            + "bukan pengukuran per WebView. Reset sesi menghapus cookie/storage profil itu saja; kartu akun tetap ada.",
-            12, tema.teksRedup, false);
-        note.setPadding(0, dp(16), 0, 0);
-        page.addView(note);
-        setScreen("sessions", scroll);
     }
 
     // ---------- monitor ----------
@@ -2762,52 +2725,7 @@ public class MainActivity extends Activity {
         free.setOnClickListener(v -> freeRam(true));
         page.addView(free);
 
-        // --- log web diagnostik + muat ulang bersih ---
-        TextView logTitle = tv("Log web (diagnostik)", 18, tema.teks, true);
-        logTitle.setPadding(0, dp(22), 0, dp(4));
-        page.addView(logTitle);
-        page.addView(tv("50 kejadian web terakhir (error jaringan/HTTP/SSL dan pesan konsol) "
-            + "untuk mencari sebab Space gagal dimuat. URL dicatat tanpa query/token; "
-            + "cookie dan isi halaman tidak dicatat. Buka Space dulu, lalu salin log ini "
-            + "dan kirim ke chat KaviMulti.",
-            13, tema.teksRedup, false));
-        TextView logView = tv(webLogText(), 12, tema.teks, false);
-        logView.setTextIsSelectable(true);
-        logView.setTypeface(Typeface.MONOSPACE);
-        logView.setBackground(round(tema.permukaan, 16));
-        logView.setPadding(dp(14), dp(12), dp(14), dp(12));
-        LinearLayout.LayoutParams lglp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lglp.topMargin = dp(10);
-        logView.setLayoutParams(lglp);
-        page.addView(logView);
-        LinearLayout logRow = row();
-        Button copyLog = btn("Salin log", tema.primer, tema.diPrimer);
-        copyLog.setOnClickListener(v -> {
-            try {
-                ClipboardManager cmgr = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cmgr.setPrimaryClip(ClipData.newPlainText("Log web KaviMulti", webLogText()));
-                toast("Log tersalin, tempel di chat KaviMulti");
-            } catch (Exception e) { toast("Gagal menyalin log"); }
-        });
-        logRow.addView(copyLog, new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button clearLog = btn("Bersihkan log", tema.wadah, tema.teks);
-        LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(
-            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        cllp.leftMargin = dp(8);
-        clearLog.setLayoutParams(cllp);
-        clearLog.setOnClickListener(v -> {
-            webLog.clear();
-            prefs.edit().remove("webLog").apply();
-            showSettings();
-        });
-        logRow.addView(clearLog);
-        LinearLayout.LayoutParams lrlp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lrlp.topMargin = dp(8);
-        logRow.setLayoutParams(lrlp);
-        page.addView(logRow);
+        // --- muat ulang bersih ---
         Button cleanReload = btn("Muat ulang bersih (hapus cache web)", tema.wadah, tema.teks);
         LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2818,7 +2736,6 @@ public class MainActivity extends Activity {
             for (WebView w : warm.values()) { try { w.clearCache(true); } catch (Exception ignored) {} }
             for (WebView w : childWindows) { try { w.clearCache(true); } catch (Exception ignored) {} }
             if (timWebView != null) { try { timWebView.clearCache(true); } catch (Exception ignored) {} }
-            addWebLog("[aksi] cache web dibersihkan (cookie/login tetap)");
             toast("Cache web dibersihkan. Login tetap aman, coba buka Space lagi");
             showSettings();
         });
