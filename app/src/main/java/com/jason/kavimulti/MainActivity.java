@@ -14,12 +14,19 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.ToneGenerator;
@@ -30,8 +37,9 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Message;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.provider.MediaStore;
@@ -54,7 +62,6 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
@@ -93,30 +100,125 @@ import java.util.Date;
 
 /**
  * Kavi Multi - clean-room personal multi-account container for muse.ai.
- * Original code written for Jason's personal use. Not an official Meta app.
+ * Original code written for Thoriq's personal use. Not an official Meta app.
  * No JavaScript bridge is exposed to web pages; quota/badge detection uses
  * evaluateJavascript() read-only DOM scans on muse.ai pages only.
  */
 public class MainActivity extends Activity {
     static final String BASE_URL = "https://muse.ai";
-    // Ruang Tim: grup web Jason + Kavi + Muse akun satunya. Profil cookie
+    // Ruang Tim: grup web Thoriq + Kavi + Gesho + Gemini. Profil cookie
     // khusus "ruang-tim", terpisah dari profil akun muse.ai mana pun.
     static final String TIM_URL = "https://ruang-tim.elerare.workers.dev";
     static final String TIM_HOST = "ruang-tim.elerare.workers.dev";
     static final String TIM_PROFILE = "ruang-tim";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 11;
-    static final String CURRENT_VERSION_NAME = "1.2.1";
+    static final int CURRENT_VERSION_CODE = 12;
+    static final String CURRENT_VERSION_NAME = "1.3.0";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
     static final int[][] PALETTES = {
-        {0xFF0E7C66, 0xFF14B8A6}, {0xFF7C3AED, 0xFFDB2777},
+        {0xFF2563EB, 0xFF38BDF8}, {0xFF059669, 0xFF22C55E},
+        {0xFF7C3AED, 0xFFDB2777},
         {0xFFB45309, 0xFFF59E0B}, {0xFF1D4ED8, 0xFF38BDF8},
         {0xFFBE123C, 0xFFF97316}, {0xFF365314, 0xFF84CC16},
         {0xFF334155, 0xFF94A3B8}, {0xFF86198F, 0xFFEC4899}
     };
+
+    // ---------- token tema (satu tempat; peran Material 3) ----------
+    // Terang: mockup Model 2 Daftar Inbox. Gelap: varian A Kokpit Gelap.
+    static class Tema {
+        final boolean gelap;
+        final int latar, permukaan, wadah, wadahTinggi, teks, teksRedup;
+        final int primer, diPrimer, wadahPrimer, diWadahPrimer;
+        final int garis, garisRedup, galat, diGalat, wadahGalat, diWadahGalat;
+        final int peringatan, wadahPeringatan, sukses;
+        Tema(boolean gelap) {
+            this.gelap = gelap;
+            if (gelap) {
+                latar = 0xFF020617; permukaan = 0xFF0E1223;
+                wadah = 0xFF1A1E2F; wadahTinggi = 0xFF23283D;
+                teks = 0xFFF8FAFC; teksRedup = 0xFF94A3B8;
+                primer = 0xFF22C55E; diPrimer = 0xFF052E16;
+                wadahPrimer = 0xFF14532D; diWadahPrimer = 0xFFBBF7D0;
+                garis = 0xFF475569; garisRedup = 0xFF1E293B;
+                galat = 0xFFDC2626; diGalat = 0xFFFFFFFF;
+                wadahGalat = 0xFF450A0A; diWadahGalat = 0xFFFECACA;
+                peringatan = 0xFFFCD34D; wadahPeringatan = 0xFF451A03;
+                sukses = 0xFF22C55E;
+            } else {
+                latar = 0xFFF1F5FD; permukaan = 0xFFFFFFFF;
+                wadah = 0xFFE4ECFC; wadahTinggi = 0xFFD7E3F8;
+                teks = 0xFF0F172A; teksRedup = 0xFF475569;
+                primer = 0xFF2563EB; diPrimer = 0xFFFFFFFF;
+                wadahPrimer = 0xFFDBEAFE; diWadahPrimer = 0xFF1D4ED8;
+                garis = 0xFF94A3B8; garisRedup = 0xFFD7E0EE;
+                galat = 0xFFDC2626; diGalat = 0xFFFFFFFF;
+                wadahGalat = 0xFFFEE2E2; diWadahGalat = 0xFFB91C1C;
+                peringatan = 0xFF92400E; wadahPeringatan = 0xFFFEF3C7;
+                sukses = 0xFF059669;
+            }
+        }
+    }
+
+    Tema tema = new Tema(true);
+    String filterAkun = "semua";
+    String cariAkun = "";
+
+    void muatTema() {
+        String mode = prefs.getString("temaMode", "sistem");
+        boolean gelap;
+        if ("gelap".equals(mode)) gelap = true;
+        else if ("terang".equals(mode)) gelap = false;
+        else {
+            int ui = getResources().getConfiguration().uiMode
+                & Configuration.UI_MODE_NIGHT_MASK;
+            gelap = ui == Configuration.UI_MODE_NIGHT_YES;
+        }
+        tema = new Tema(gelap);
+    }
+
+    void terapkanTema() {
+        if (root != null) root.setBackgroundColor(tema.latar);
+        try {
+            getWindow().setStatusBarColor(tema.latar);
+            getWindow().setNavigationBarColor(tema.permukaan);
+            View decor = getWindow().getDecorView();
+            int flags = decor.getSystemUiVisibility();
+            if (tema.gelap) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 27)
+                    flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            } else {
+                flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 27)
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility(flags);
+        } catch (Exception ignored) {}
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (!"sistem".equals(prefs.getString("temaMode", "sistem"))) return;
+        boolean sebelum = tema.gelap;
+        muatTema();
+        if (tema.gelap == sebelum) return;
+        terapkanTema();
+        if ("sessions".equals(screen)) showSessions();
+        else if ("monitor".equals(screen)) showMonitor();
+        else if ("settings".equals(screen)) showSettings();
+        else if ("home".equals(screen)) showHome();
+        // workspace/tim: isi WebView tidak diubah; bar/nav menyusul saat
+        // layar digambar ulang berikutnya.
+    }
+
+    AlertDialog.Builder dialog() {
+        return new AlertDialog.Builder(this, tema.gelap
+            ? android.R.style.Theme_Material_Dialog_Alert
+            : android.R.style.Theme_Material_Light_Dialog_Alert);
+    }
 
     static class Account {
         String id, label;
@@ -195,6 +297,7 @@ public class MainActivity extends Activity {
     @Override protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         prefs = getSharedPreferences("kavi_multi", MODE_PRIVATE);
+        muatTema();
         loadWebLog();
         multiProfile = WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
         loadAccounts();
@@ -204,8 +307,9 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 7);
         }
         root = new FrameLayout(this);
-        root.setBackgroundColor(0xFF0B100D);
+        root.setBackgroundColor(tema.latar);
         setContentView(root);
+        terapkanTema();
         showHome();
         handler.postDelayed(poller, 5000);
         handleDeepLink(getIntent());
@@ -322,6 +426,7 @@ public class MainActivity extends Activity {
     TextView tv(String text, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(text); t.setTextSize(sp); t.setTextColor(color);
+        t.setLineSpacing(0, 1.15f);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
@@ -330,16 +435,71 @@ public class MainActivity extends Activity {
         Button b = new Button(this);
         b.setText(text); b.setTextColor(fg); b.setAllCaps(false); b.setTextSize(14);
         GradientDrawable g = new GradientDrawable();
-        g.setColor(bg); g.setCornerRadius(dp(12));
+        g.setColor(bg); g.setCornerRadius(dp(24));
+        if (bg == tema.permukaan) g.setStroke(dp(1), tema.garis);
         b.setBackground(g);
-        b.setPadding(dp(12), dp(8), dp(12), dp(8));
+        b.setMinHeight(dp(48));
+        b.setPadding(dp(16), dp(8), dp(16), dp(8));
         return b;
     }
 
     GradientDrawable round(int color, int radius) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(color); g.setCornerRadius(dp(radius));
+        g.setStroke(dp(1), tema.garisRedup);
         return g;
+    }
+
+    GradientDrawable kotak(int color, int radius, int stroke) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color); g.setCornerRadius(dp(radius));
+        if (stroke != 0) g.setStroke(dp(1), stroke);
+        return g;
+    }
+
+    // Ikon tab digambar sendiri (garis 2dp), bukan emoji.
+    BitmapDrawable ikonTab(String key, int color) {
+        int px = dp(24) * 2;
+        Bitmap bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888);
+        Canvas c = new Canvas(bmp);
+        float u = px / 24f;
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        paint.setColor(color);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2f * u);
+        paint.setStrokeCap(Paint.Cap.ROUND);
+        paint.setStrokeJoin(Paint.Join.ROUND);
+        if ("home".equals(key)) {
+            c.drawCircle(12*u, 8*u, 3.6f*u, paint);
+            c.drawArc(new RectF(5*u, 13*u, 19*u, 24*u), 180, 180, false, paint);
+        } else if ("sessions".equals(key)) {
+            c.drawRoundRect(new RectF(6*u, 4*u, 18*u, 20*u), 2*u, 2*u, paint);
+            c.drawLine(6*u, 9*u, 18*u, 9*u, paint);
+        } else if ("tim".equals(key)) {
+            c.drawCircle(9*u, 9*u, 3f*u, paint);
+            c.drawArc(new RectF(3.5f*u, 13*u, 14.5f*u, 23*u), 180, 180, false, paint);
+            c.drawCircle(16.5f*u, 10*u, 2.5f*u, paint);
+            c.drawArc(new RectF(12.5f*u, 14*u, 20.5f*u, 23*u), 180, 180, false, paint);
+        } else if ("monitor".equals(key)) {
+            android.graphics.Path path = new android.graphics.Path();
+            path.moveTo(4*u, 17*u); path.lineTo(9*u, 11*u);
+            path.lineTo(13*u, 14*u); path.lineTo(20*u, 6*u);
+            c.drawPath(path, paint);
+            c.drawLine(4*u, 20*u, 20*u, 20*u, paint);
+        } else {
+            c.drawCircle(12*u, 12*u, 3.4f*u, paint);
+            for (int i = 0; i < 8; i++) {
+                double ang = Math.PI * i / 4;
+                float x1 = (float) (12 + 5.6 * Math.cos(ang)) * u;
+                float y1 = (float) (12 + 5.6 * Math.sin(ang)) * u;
+                float x2 = (float) (12 + 7.6 * Math.cos(ang)) * u;
+                float y2 = (float) (12 + 7.6 * Math.sin(ang)) * u;
+                c.drawLine(x1, y1, x2, y2, paint);
+            }
+        }
+        BitmapDrawable d = new BitmapDrawable(getResources(), bmp);
+        d.setBounds(0, 0, dp(24), dp(24));
+        return d;
     }
 
     LinearLayout column(int pad) {
@@ -372,28 +532,61 @@ public class MainActivity extends Activity {
 
     View bottomNav() {
         LinearLayout nav = row();
-        nav.setBackgroundColor(0xFF121A16);
-        nav.setPadding(dp(8), dp(6), dp(8), dp(10));
+        nav.setBackgroundColor(tema.permukaan);
+        nav.setPadding(dp(8), dp(6), dp(8), dp(8));
         String[][] items = {{"home", "Akun"}, {"sessions", "Sesi"}, {"tim", "Tim"},
             {"monitor", "Monitor"}, {"settings", "Setelan"}};
+        int totalBadge = 0;
+        for (Account a : accounts) totalBadge += a.unread + a.approvals;
         for (String[] it : items) {
-            boolean sel = it[0].equals(screen) || ("workspace".equals(screen) && "home".equals(it[0]));
-            Button b = btn(it[1], sel ? 0xFF0E7C66 : 0xFF1C2822, Color.WHITE);
-            b.setTextSize(13);
-            b.setPadding(dp(4), dp(8), dp(4), dp(8));
-            if ("tim".equals(it[0])) b.setContentDescription("Ruang Tim");
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            b.setLayoutParams(lp);
+            boolean sel = it[0].equals(screen)
+                || ("workspace".equals(screen) && "home".equals(it[0]));
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setMinimumHeight(dp(56));
+            item.setContentDescription("tim".equals(it[0]) ? "Ruang Tim" : it[1]);
+            item.setClickable(true);
+            item.setFocusable(true);
+            FrameLayout ikonBox = new FrameLayout(this);
+            TextView ikon = new TextView(this);
+            ikon.setCompoundDrawables(ikonTab(it[0],
+                sel ? tema.diWadahPrimer : tema.teksRedup), null, null, null);
+            ikon.setGravity(Gravity.CENTER);
+            FrameLayout.LayoutParams ikonLp = new FrameLayout.LayoutParams(dp(24), dp(24));
+            ikonLp.gravity = Gravity.CENTER;
+            ikon.setLayoutParams(ikonLp);
+            ikonBox.addView(ikon);
+            if ("home".equals(it[0]) && totalBadge > 0) {
+                View titik = new View(this);
+                GradientDrawable tg = new GradientDrawable();
+                tg.setShape(GradientDrawable.OVAL);
+                tg.setColor(tema.galat);
+                titik.setBackground(tg);
+                FrameLayout.LayoutParams tlp = new FrameLayout.LayoutParams(dp(9), dp(9));
+                tlp.gravity = Gravity.TOP | Gravity.END;
+                titik.setLayoutParams(tlp);
+                ikonBox.addView(titik);
+            }
+            LinearLayout.LayoutParams boxLp = new LinearLayout.LayoutParams(dp(56), dp(32));
+            ikonBox.setLayoutParams(boxLp);
+            if (sel) ikonBox.setBackground(kotak(tema.wadahPrimer, 16, 0));
+            item.addView(ikonBox);
+            TextView label = tv(it[1], 12, sel ? tema.teks : tema.teksRedup, sel);
+            label.setGravity(Gravity.CENTER);
+            item.addView(label);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+            item.setLayoutParams(lp);
             final String target = it[0];
-            b.setOnClickListener(v -> {
+            item.setOnClickListener(v -> {
                 if ("home".equals(target)) showHome();
                 else if ("sessions".equals(target)) showSessions();
                 else if ("tim".equals(target)) showTim();
                 else if ("monitor".equals(target)) showMonitor();
                 else showSettings();
             });
-            nav.addView(b);
+            nav.addView(item);
         }
         return nav;
     }
@@ -410,21 +603,32 @@ public class MainActivity extends Activity {
         if (root != null) root.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP);
     }
 
-    // ---------- home / deck ----------
+    // ---------- home: daftar inbox (Model 2) ----------
     void showHome() {
         workspaceId = null;
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(tema.latar);
         LinearLayout page = column(16);
         scroll.addView(page);
 
-        page.addView(tv("Kavi Multi", 28, Color.WHITE, true));
+        LinearLayout header = row();
+        header.addView(tv("Akun", 28, tema.teks, true),
+            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button plus = btn("+", tema.wadahPrimer, tema.diWadahPrimer);
+        plus.setTextSize(22);
+        plus.setContentDescription("Tambah akun");
+        plus.setLayoutParams(new LinearLayout.LayoutParams(dp(48), dp(48)));
+        plus.setOnClickListener(v -> addAccountDialog());
+        header.addView(plus);
+        page.addView(header);
         page.addView(tv("Banyak akun muse.ai, sesi terpisah per profil. Bukan aplikasi resmi Meta.",
-            13, 0xFFB7C4BC, false));
+            13, tema.teksRedup, false));
+
         if (!multiProfile) {
-            TextView warn = tv("PERINGATAN: WebView di HP ini tidak mendukung isolasi profil. "
+            TextView warn = tv("Peringatan: WebView di HP ini tidak mendukung isolasi profil. "
                 + "Demi keamanan, hanya akun pertama yang boleh dibuka agar sesi tidak tercampur.",
-                14, 0xFFFFD166, true);
-            warn.setBackground(round(0xFF3A2A08, 12));
+                14, tema.peringatan, true);
+            warn.setBackground(round(tema.wadahPeringatan, 12));
             warn.setPadding(dp(12), dp(10), dp(12), dp(10));
             LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -433,173 +637,252 @@ public class MainActivity extends Activity {
             page.addView(warn);
         }
 
-        FrameLayout deck = new FrameLayout(this);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(330));
-        dlp.topMargin = dp(18);
-        deck.setLayoutParams(dlp);
-        int n = accounts.size();
-        for (int back = Math.min(2, n - 1); back >= 1; back--) {
-            Account a = accounts.get((frontIndex + back) % n);
-            View c = makeCard(a, false);
-            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(290));
-            lp.topMargin = dp(back * 14);
-            lp.leftMargin = dp(back * 8); lp.rightMargin = dp(back * 8);
-            c.setAlpha(0.55f);
-            deck.addView(c, lp);
-        }
-        Account front = accounts.get(frontIndex);
-        View frontCard = makeCard(front, true);
-        FrameLayout.LayoutParams flp = new FrameLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, dp(290));
-        deck.addView(frontCard, flp);
-        page.addView(deck);
+        EditText cari = new EditText(this);
+        cari.setHint("Cari akun atau sesi");
+        cari.setText(cariAkun);
+        cari.setSelection(cari.getText().length());
+        cari.setSingleLine(true);
+        cari.setTextSize(15);
+        cari.setTextColor(tema.teks);
+        cari.setHintTextColor(tema.teksRedup);
+        cari.setBackground(kotak(tema.permukaan, 16, tema.garisRedup));
+        cari.setPadding(dp(16), dp(12), dp(16), dp(12));
+        cari.setMinHeight(dp(52));
+        LinearLayout.LayoutParams cariLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        cariLp.topMargin = dp(16);
+        cari.setLayoutParams(cariLp);
+        page.addView(cari);
 
-        TextView hint = tv("Geser kartu ke atas/bawah untuk ganti akun • ketuk kartu untuk kuota • tahan untuk menu",
-            12, 0xFF93A69B, false);
-        hint.setGravity(Gravity.CENTER);
+        LinearLayout chips = row();
+        chips.setPadding(0, dp(12), 0, dp(4));
+        String[][] fs = {{"semua", "Semua"}, {"aktif", "Aktif"},
+            {"persetujuan", "Ada persetujuan"}};
+        for (String[] f : fs) {
+            boolean sel = f[0].equals(filterAkun);
+            Button b = btn(f[1], sel ? tema.primer : tema.permukaan,
+                sel ? tema.diPrimer : tema.teksRedup);
+            b.setTextSize(14);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(48));
+            lp.setMargins(0, 0, dp(8), 0);
+            b.setLayoutParams(lp);
+            final String key = f[0];
+            b.setOnClickListener(v -> { filterAkun = key; showHome(); });
+            chips.addView(b);
+        }
+        page.addView(chips);
+
+        LinearLayout daftar = new LinearLayout(this);
+        daftar.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams daftarLp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        daftarLp.topMargin = dp(8);
+        daftar.setLayoutParams(daftarLp);
+        page.addView(daftar);
+        isiDaftarAkun(daftar);
+        cari.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence t, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence t, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable t) {
+                cariAkun = t.toString();
+                isiDaftarAkun(daftar);
+            }
+        });
+
+        TextView hint = tv("Ketuk akun untuk membuka • tahan untuk menu "
+            + "(ganti nama/warna, reset sesi, hapus akun)",
+            12, tema.teksRedup, false);
+        hint.setPadding(dp(4), dp(10), dp(4), 0);
         page.addView(hint);
 
-        Button add = btn("+ Tambah akun", 0xFF0E7C66, Color.WHITE);
+        TextView sesiTitle = tv("Sesi terakhir", 18, tema.teks, true);
+        sesiTitle.setPadding(0, dp(24), 0, dp(4));
+        page.addView(sesiTitle);
+        boolean adaSesi = false;
+        for (Account a : accounts) {
+            boolean pernah = warm.containsKey(a.id)
+                || !"Belum dibuka".equals(a.lastOpened);
+            if (!pernah) continue;
+            adaSesi = true;
+            LinearLayout r = row();
+            r.setMinimumHeight(dp(56));
+            r.setPadding(dp(4), dp(8), dp(4), dp(8));
+            View titik = new View(this);
+            GradientDrawable tg = new GradientDrawable();
+            tg.setShape(GradientDrawable.OVAL);
+            tg.setColor(a.expired ? tema.galat : tema.sukses);
+            titik.setBackground(tg);
+            LinearLayout.LayoutParams titikLp = new LinearLayout.LayoutParams(dp(10), dp(10));
+            titikLp.setMargins(dp(4), 0, dp(14), 0);
+            titik.setLayoutParams(titikLp);
+            r.addView(titik);
+            LinearLayout texts = column(2);
+            texts.addView(tv(a.label, 16, tema.teks, true));
+            String sub = a.lastOpened;
+            if (warm.containsKey(a.id)) sub += " • sesi hangat di RAM";
+            if (a.expired) sub += " • sesi kedaluwarsa, login lagi";
+            else if (!a.vmStatus.isEmpty()) sub += " • VM: " + a.vmStatus;
+            texts.addView(tv(sub, 13, tema.teksRedup, false));
+            r.addView(texts, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            r.setOnClickListener(v -> openWorkspace(a));
+            page.addView(r);
+        }
+        if (!adaSesi) {
+            TextView kosong = tv("Belum ada sesi dibuka. Ketuk akun di atas untuk mulai.",
+                14, tema.teksRedup, false);
+            kosong.setPadding(dp(4), dp(6), dp(4), 0);
+            page.addView(kosong);
+        }
+
+        Button add = btn("Tambah akun", tema.permukaan, tema.primer);
+        add.setTextSize(16);
+        add.setTypeface(Typeface.DEFAULT_BOLD);
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        alp.topMargin = dp(14);
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
+        alp.topMargin = dp(20);
         add.setLayoutParams(alp);
         add.setOnClickListener(v -> addAccountDialog());
         page.addView(add);
 
-        TextView gridTitle = tv("Semua akun", 17, Color.WHITE, true);
-        gridTitle.setPadding(0, dp(20), 0, dp(8));
-        page.addView(gridTitle);
-
-        GridLayout grid = new GridLayout(this);
-        grid.setColumnCount(3);
-        for (int i = 0; i < accounts.size(); i++) {
-            Account a = accounts.get(i);
-            LinearLayout cell = column(8);
-            cell.setGravity(Gravity.CENTER);
-            cell.setBackground(round(i == frontIndex ? 0xFF17352B : 0xFF16201B, 14));
-            TextView av = avatar(a, 44);
-            cell.addView(av);
-            TextView lb = tv(a.label + (a.unread > 0 ? "  ●" + a.unread : "") + (a.approvals > 0 ? "  ✓" + a.approvals : "") + (a.expired ? "  !" : ""), 13, Color.WHITE, true);
-            lb.setGravity(Gravity.CENTER);
-            cell.addView(lb);
-            TextView q = tv(a.weeklyPct >= 0 ? "Weekly " + a.weeklyPct + "%" : "Kuota —",
-                11, 0xFFB7C4BC, false);
-            q.setGravity(Gravity.CENTER);
-            cell.addView(q);
-            GridLayout.LayoutParams glp = new GridLayout.LayoutParams();
-            glp.width = 0; glp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            glp.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-            glp.setMargins(dp(4), dp(4), dp(4), dp(4));
-            cell.setLayoutParams(glp);
-            final int idx = i;
-            cell.setOnClickListener(v -> { frontIndex = idx; saveAccounts(); cardFeedback(); showHome(); });
-            cell.setOnLongClickListener(v -> { accountMenu(accounts.get(idx)); return true; });
-            grid.addView(cell);
-        }
-        page.addView(grid);
         setScreen("home", scroll);
     }
 
+    void isiDaftarAkun(LinearLayout daftar) {
+        daftar.removeAllViews();
+        daftar.setBackground(kotak(tema.permukaan, 16, tema.garisRedup));
+        String q = cariAkun.trim().toLowerCase(Locale.ROOT);
+        int shown = 0;
+        for (int i = 0; i < accounts.size(); i++) {
+            Account a = accounts.get(i);
+            boolean aktif = warm.containsKey(a.id) || i == frontIndex;
+            if ("aktif".equals(filterAkun) && !aktif) continue;
+            if ("persetujuan".equals(filterAkun) && a.approvals <= 0) continue;
+            if (!q.isEmpty()
+                    && !a.label.toLowerCase(Locale.ROOT).contains(q)
+                    && !a.detectedName.toLowerCase(Locale.ROOT).contains(q)) continue;
+            if (shown > 0) {
+                View garis = new View(this);
+                garis.setBackgroundColor(tema.garisRedup);
+                LinearLayout.LayoutParams glp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+                glp.setMargins(dp(84), 0, 0, 0);
+                garis.setLayoutParams(glp);
+                daftar.addView(garis);
+            }
+            shown++;
+            daftar.addView(barisAkun(a, i));
+        }
+        if (shown == 0) {
+            TextView kosong = tv("Tidak ada akun yang cocok. "
+                + "Coba kata lain atau ganti filter di atas.",
+                14, tema.teksRedup, false);
+            kosong.setPadding(dp(16), dp(18), dp(16), dp(18));
+            daftar.addView(kosong);
+        }
+    }
+
+    View barisAkun(Account a, int idx) {
+        LinearLayout r = row();
+        r.setPadding(dp(16), dp(14), dp(16), dp(14));
+        r.setMinimumHeight(dp(88));
+        r.setClickable(true);
+        r.setFocusable(true);
+        r.setContentDescription("Buka akun " + a.label);
+        r.addView(avatar(a, 56));
+
+        LinearLayout tengah = column(2);
+        tengah.setPadding(dp(14), 0, dp(8), 0);
+        LinearLayout namaRow = row();
+        namaRow.addView(tv(a.label, 18, tema.teks, true),
+            new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (a.unread > 0) {
+            TextView badge = tv(String.valueOf(a.unread), 12, tema.diGalat, true);
+            badge.setGravity(Gravity.CENTER);
+            badge.setBackground(kotak(tema.galat, 12, 0));
+            badge.setPadding(dp(8), dp(2), dp(8), dp(2));
+            badge.setContentDescription(a.unread + " pesan belum dibaca");
+            namaRow.addView(badge);
+        }
+        if (a.approvals > 0) {
+            TextView pill = tv(a.approvals + " persetujuan", 12,
+                tema.diWadahGalat, true);
+            pill.setGravity(Gravity.CENTER);
+            pill.setBackground(kotak(tema.wadahGalat, 12, 0));
+            pill.setPadding(dp(10), dp(4), dp(10), dp(4));
+            LinearLayout.LayoutParams pillLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (a.unread > 0) pillLp.leftMargin = dp(6);
+            pill.setLayoutParams(pillLp);
+            namaRow.addView(pill);
+        }
+        tengah.addView(namaRow);
+
+        String status;
+        if (a.expired) status = "Sesi kedaluwarsa — login lagi";
+        else if (idx == frontIndex) status = "Aktif sekarang";
+        else if (warm.containsKey(a.id)) status = "Sesi hangat di RAM";
+        else status = a.lastOpened;
+        String sub = (!a.detectedName.isEmpty()
+                && !a.detectedName.equalsIgnoreCase(a.label))
+            ? a.detectedName + " • " + status : status;
+        tengah.addView(tv(sub, 13, a.expired ? tema.peringatan : tema.teksRedup,
+            a.expired));
+
+        // Bar kuota tipis + persen + reset (angka tidak hanya dibedakan warna).
+        LinearLayout kuotaRow = row();
+        kuotaRow.setPadding(0, dp(8), 0, 0);
+        LinearLayout track = new LinearLayout(this);
+        track.setOrientation(LinearLayout.HORIZONTAL);
+        track.setBackground(kotak(tema.wadah, 3, 0));
+        int pct = Math.max(0, Math.min(100, a.weeklyPct));
+        if (a.weeklyPct >= 0 && pct > 0) {
+            View isi = new View(this);
+            isi.setBackground(kotak(
+                PALETTES[Math.abs(a.color) % PALETTES.length][0], 3, 0));
+            track.addView(isi, new LinearLayout.LayoutParams(0, dp(6), pct));
+        }
+        View sisa = new View(this);
+        track.addView(sisa, new LinearLayout.LayoutParams(0, dp(6),
+            a.weeklyPct >= 0 ? Math.max(0, 100 - pct) : 100));
+        kuotaRow.addView(track, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView persen = tv(a.weeklyPct >= 0 ? a.weeklyPct + "%" : "—",
+            16, tema.teks, true);
+        persen.setPadding(dp(12), 0, 0, 0);
+        kuotaRow.addView(persen);
+        tengah.addView(kuotaRow);
+
+        String reset = a.weeklyPct >= 0
+            ? (a.weeklyReset.isEmpty() ? "Kuota mingguan terpakai"
+                : "Reset " + a.weeklyReset)
+            : "Kuota belum terbaca — buka akun lalu Sync";
+        if (a.addPct >= 0) reset += " • Additional " + a.addPct + "%";
+        tengah.addView(tv(reset, 12, tema.teksRedup, false));
+
+        r.addView(tengah, new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        r.setOnClickListener(v -> {
+            frontIndex = idx; saveAccounts(); cardFeedback(); openWorkspace(a);
+        });
+        r.setOnLongClickListener(v -> { accountMenu(a); return true; });
+        return r;
+    }
+
     TextView avatar(Account a, int size) {
-        TextView av = tv(a.initial(), size / 2, Color.WHITE, true);
+        TextView av = tv(a.initial(), size / 2, 0xFFFFFFFF, true);
         av.setGravity(Gravity.CENTER);
         GradientDrawable g = new GradientDrawable();
         g.setShape(GradientDrawable.OVAL);
-        g.setColor(0x66000000);
-        g.setStroke(dp(2), 0xAAFFFFFF);
+        g.setColor(PALETTES[Math.abs(a.color) % PALETTES.length][0]);
         av.setBackground(g);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(size), dp(size));
-        lp.gravity = Gravity.CENTER_HORIZONTAL;
-        av.setLayoutParams(lp);
+        av.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
         return av;
     }
 
-    View makeCard(Account a, boolean isFront) {
-        LinearLayout card = column(20);
-        int[] pal = PALETTES[Math.abs(a.color) % PALETTES.length];
-        GradientDrawable g = new GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, pal);
-        g.setCornerRadius(dp(26));
-        card.setBackground(g);
-        card.setElevation(dp(6));
-
-        LinearLayout top = row();
-        top.addView(avatar(a, 56));
-        LinearLayout names = column(4);
-        names.addView(tv(a.label, 24, Color.WHITE, true));
-        if (!a.detectedName.isEmpty() && !a.detectedName.equalsIgnoreCase(a.label))
-            names.addView(tv(a.detectedName, 14, 0xE6FFFFFF, false));
-        names.addView(tv(a.lastOpened, 13, 0xE6FFFFFF, false));
-        top.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (a.unread > 0) {
-            TextView badge = tv(String.valueOf(a.unread), 14, Color.WHITE, true);
-            badge.setGravity(Gravity.CENTER);
-            badge.setBackground(round(0xFFDC2626, 20));
-            badge.setPadding(dp(10), dp(4), dp(10), dp(4));
-            top.addView(badge);
-        }
-        if (a.approvals > 0) {
-            TextView ab = tv("✓ " + a.approvals, 14, Color.WHITE, true);
-            ab.setGravity(Gravity.CENTER);
-            ab.setBackground(round(0xFFB45309, 20));
-            ab.setPadding(dp(10), dp(4), dp(10), dp(4));
-            LinearLayout.LayoutParams abLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            abLp.leftMargin = dp(6);
-            ab.setLayoutParams(abLp);
-            top.addView(ab);
-        }
-        card.addView(top);
-
-        TextView quota = tv(a.quotaText(), 16, Color.WHITE, false);
-        quota.setPadding(0, dp(22), 0, dp(6));
-        card.addView(quota);
-        String statusLine = warm.containsKey(a.id) ? "Sesi hangat di RAM" : "Sesi belum dibuka";
-        if (a.expired) statusLine += "  •  SESI KEDALUWARSA — login lagi";
-        else if (!a.vmStatus.isEmpty()) statusLine += "  •  VM: " + a.vmStatus;
-        if (a.approvals > 0) statusLine += "  •  " + a.approvals + " approval menunggu";
-        card.addView(tv(statusLine, 13, a.expired ? 0xFFFFD166 : 0xE6FFFFFF, a.expired));
-
-        View spacer = new View(this);
-        card.addView(spacer, new LinearLayout.LayoutParams(1, 0, 1f));
-
-        if (isFront) {
-            Button enter = btn("BUKA  ↗", 0xFFFFFFFF, 0xFF111827);
-            enter.setTextSize(17);
-            enter.setOnClickListener(v -> openWorkspace(a));
-            card.addView(enter, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-            final float[] startY = {0};
-            final long[] startT = {0};
-            card.setOnTouchListener((v, ev) -> {
-                if (ev.getAction() == MotionEvent.ACTION_DOWN) {
-                    startY[0] = ev.getY(); startT[0] = ev.getEventTime(); return true;
-                }
-                if (ev.getAction() == MotionEvent.ACTION_UP) {
-                    float dy = ev.getY() - startY[0];
-                    if (Math.abs(dy) > dp(55) && accounts.size() > 1) {
-                        frontIndex = (frontIndex + (dy < 0 ? 1 : -1) + accounts.size()) % accounts.size();
-                        saveAccounts(); cardFeedback(); showHome();
-                    } else if (ev.getEventTime() - startT[0] >= 600) {
-                        accountMenu(a);
-                    } else {
-                        quotaDialog(a);
-                    }
-                    return true;
-                }
-                return true;
-            });
-            card.setOnLongClickListener(v -> { accountMenu(a); return true; });
-        }
-        return card;
-    }
-
     void quotaDialog(Account a) {
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle(a.label)
             .setMessage(a.quotaText() + "\n\n" + a.lastOpened
                 + "\n\nKuota dibaca best-effort dari halaman muse.ai akun ini. "
@@ -619,7 +902,7 @@ public class MainActivity extends Activity {
         input.setHint("Nama akun");
         input.setText("Akun " + (accounts.size() + 1));
         input.setSelection(input.getText().length());
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("Tambah akun")
             .setView(input)
             .setPositiveButton("Tambah", (d, w) -> {
@@ -638,7 +921,7 @@ public class MainActivity extends Activity {
 
     void accountMenu(Account a) {
         String[] items = {"Buka akun", "Ganti nama", "Ganti warna", "Reset sesi", "Hapus akun"};
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle(a.label)
             .setItems(items, (d, which) -> {
                 if (which == 0) openWorkspace(a);
@@ -656,7 +939,7 @@ public class MainActivity extends Activity {
         EditText input = new EditText(this);
         input.setText(a.label);
         input.setSelection(input.getText().length());
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("Ganti nama")
             .setView(input)
             .setPositiveButton("Simpan", (d, w) -> {
@@ -668,7 +951,7 @@ public class MainActivity extends Activity {
     }
 
     void deleteDialog(Account a) {
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("Hapus " + a.label + "?")
             .setMessage("Profil WebView akun ini, termasuk cookie loginnya, akan dihapus dari HP ini.")
             .setPositiveButton("Hapus", (d, w) -> {
@@ -725,7 +1008,7 @@ public class MainActivity extends Activity {
     }
 
     void resetSessionDialog(Account a) {
-        new AlertDialog.Builder(this)
+        dialog()
             .setTitle("Reset sesi " + a.label + "?")
             .setMessage("Cookie dan storage profil akun ini dihapus, jadi kamu harus login lagi. "
                 + "Kartu akunnya tetap ada.")
@@ -759,7 +1042,7 @@ public class MainActivity extends Activity {
     // ---------- workspace / WebView ----------
     void openWorkspace(Account a) {
         if (!multiProfile && accounts.indexOf(a) != 0) {
-            new AlertDialog.Builder(this)
+            dialog()
                 .setTitle("Isolasi sesi tidak didukung")
                 .setMessage("WebView di HP ini tidak mendukung profil terpisah, jadi akun selain "
                     + "akun pertama tidak dibuka agar cookie/login tidak tercampur.")
@@ -779,20 +1062,21 @@ public class MainActivity extends Activity {
 
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(tema.latar);
 
         LinearLayout bar = row();
-        bar.setBackgroundColor(0xFF121A16);
+        bar.setBackgroundColor(tema.permukaan);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        Button home = btn("Home", 0xFF1C2822, Color.WHITE);
+        Button home = btn("Home", tema.wadah, tema.teks);
         home.setOnClickListener(v -> showHome());
         bar.addView(home);
-        Button switcher = btn(a.label + " ▾", 0xFF0E7C66, Color.WHITE);
+        Button switcher = btn(a.label + " ▾", tema.primer, tema.diPrimer);
         switcher.setOnClickListener(v -> {
             String[] labels = new String[accounts.size()];
             for (int i = 0; i < accounts.size(); i++)
                 labels[i] = accounts.get(i).label
                     + (accounts.get(i).unread > 0 ? "  ●" + accounts.get(i).unread : "");
-            new AlertDialog.Builder(this).setTitle("Ganti akun")
+            dialog().setTitle("Ganti akun")
                 .setItems(labels, (d, which) -> openWorkspace(accounts.get(which)))
                 .show();
         });
@@ -801,13 +1085,13 @@ public class MainActivity extends Activity {
         swLp.setMargins(dp(6), 0, dp(6), 0);
         switcher.setLayoutParams(swLp);
         bar.addView(switcher);
-        Button reload = btn("Reload", 0xFF1C2822, Color.WHITE);
+        Button reload = btn("Reload", tema.wadah, tema.teks);
         reload.setOnClickListener(v -> {
             WebView w = warm.get(a.id);
             if (w != null) w.reload();
         });
         bar.addView(reload);
-        Button sync = btn("Sync", 0xFF1C2822, Color.WHITE);
+        Button sync = btn("Sync", tema.wadah, tema.teks);
         sync.setOnClickListener(v -> {
             WebView w = warm.get(a.id);
             if (w != null) { scan(a.id, w, false); toast("Sync kuota…"); }
@@ -821,6 +1105,7 @@ public class MainActivity extends Activity {
 
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setMax(100);
+        progress.setProgressTintList(ColorStateList.valueOf(tema.primer));
         page.addView(progress, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
 
@@ -855,26 +1140,27 @@ public class MainActivity extends Activity {
         return wv;
     }
 
-    // ---------- Ruang Tim (grup web Jason + dua Muse) ----------
+    // ---------- Ruang Tim (grup web Thoriq + Kavi + Gesho + Gemini) ----------
     void showTim() {
         workspaceId = null;
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(tema.latar);
 
         LinearLayout bar = row();
-        bar.setBackgroundColor(0xFF121A16);
+        bar.setBackgroundColor(tema.permukaan);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        TextView title = tv("Ruang Tim", 16, Color.WHITE, true);
+        TextView title = tv("Ruang Tim", 16, tema.teks, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMargins(dp(6), 0, dp(6), 0);
         title.setLayoutParams(tlp);
         bar.addView(title);
-        Button reload = btn("Muat ulang", 0xFF1C2822, Color.WHITE);
+        Button reload = btn("Muat ulang", tema.wadah, tema.teks);
         reload.setTextSize(13);
         reload.setOnClickListener(v -> { if (timWebView != null) timWebView.reload(); });
         bar.addView(reload);
-        Button browser = btn("Buka di browser", 0xFF1C2822, Color.WHITE);
+        Button browser = btn("Buka di browser", tema.wadah, tema.teks);
         browser.setTextSize(13);
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -894,6 +1180,7 @@ public class MainActivity extends Activity {
 
         timProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         timProgress.setMax(100);
+        timProgress.setProgressTintList(ColorStateList.valueOf(tema.primer));
         page.addView(timProgress, new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
 
@@ -1272,14 +1559,14 @@ public class MainActivity extends Activity {
 
         LinearLayout overlay = new LinearLayout(this);
         overlay.setOrientation(LinearLayout.VERTICAL);
-        overlay.setBackgroundColor(0xFF0B100D);
+        overlay.setBackgroundColor(tema.latar);
         LinearLayout bar = row();
-        bar.setBackgroundColor(0xFF121A16);
+        bar.setBackgroundColor(tema.permukaan);
         bar.setPadding(dp(6), dp(6), dp(6), dp(6));
-        Button close = btn("✕ Tutup", 0xFF0E7C66, Color.WHITE);
+        Button close = btn("✕ Tutup", tema.primer, tema.diPrimer);
         close.setOnClickListener(v -> closeChildWindow(child));
         bar.addView(close);
-        TextView title = tv("Ruang / jendela baru — " + a.label, 14, Color.WHITE, true);
+        TextView title = tv("Ruang / jendela baru — " + a.label, 14, tema.teks, true);
         LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         tlp.setMargins(dp(10), 0, dp(6), 0);
@@ -1654,11 +1941,11 @@ public class MainActivity extends Activity {
             bar = new ProgressBar(MainActivity.this, null,
                 android.R.attr.progressBarStyleHorizontal);
             bar.setMax(100);
-            label = tv("Menyiapkan unduhan…", 14, Color.WHITE, false);
+            label = tv("Menyiapkan unduhan…", 14, tema.teks, false);
             LinearLayout box = column(16);
             box.addView(label);
             box.addView(bar);
-            dialog = new AlertDialog.Builder(MainActivity.this)
+            dialog = dialog()
                 .setTitle("Mengunduh file")
                 .setView(box)
                 .setCancelable(false)
@@ -2079,18 +2366,19 @@ public class MainActivity extends Activity {
     // ---------- sessions page ----------
     void showSessions() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(tema.latar);
         LinearLayout page = column(16);
         scroll.addView(page);
-        page.addView(tv("Sesi", 28, Color.WHITE, true));
+        page.addView(tv("Sesi", 28, tema.teks, true));
         page.addView(tv("WebView hangat di RAM dan profil yang cookie-nya tersimpan.",
-            13, 0xFFB7C4BC, false));
+            13, tema.teksRedup, false));
 
         LinearLayout filters = row();
         filters.setPadding(0, dp(14), 0, dp(6));
         String[][] fs = {{"all", "Semua"}, {"active", "Aktif"}, {"new", "Baru"}};
         for (String[] f : fs) {
             boolean sel = f[0].equals(sessionFilter);
-            Button b = btn(f[1], sel ? 0xFF0E7C66 : 0xFF1C2822, Color.WHITE);
+            Button b = btn(f[1], sel ? tema.primer : tema.wadah, sel ? tema.diPrimer : tema.teks);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             lp.setMargins(dp(4), 0, dp(4), 0);
@@ -2113,7 +2401,7 @@ public class MainActivity extends Activity {
             if ("new".equals(sessionFilter) && !isNew) continue;
             shown++;
             LinearLayout card = column(14);
-            card.setBackground(round(0xFF16201B, 16));
+            card.setBackground(round(tema.permukaan, 16));
             LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             clp.topMargin = dp(10);
@@ -2121,9 +2409,9 @@ public class MainActivity extends Activity {
             LinearLayout top = row();
             top.addView(avatar(a, 44));
             LinearLayout names = column(4);
-            names.addView(tv(a.label, 18, Color.WHITE, true));
+            names.addView(tv(a.label, 18, tema.teks, true));
             if (!a.detectedName.isEmpty())
-                names.addView(tv(a.detectedName, 13, 0xFFB7C4BC, false));
+                names.addView(tv(a.detectedName, 13, tema.teksRedup, false));
             top.addView(names, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             card.addView(top);
@@ -2136,15 +2424,15 @@ public class MainActivity extends Activity {
             else if (!a.vmStatus.isEmpty()) info.append("\nVM: ").append(a.vmStatus);
             if (a.unread > 0) info.append("\n").append(a.unread).append(" pesan belum dibaca");
             if (a.approvals > 0) info.append("\n").append(a.approvals).append(" approval menunggu");
-            TextView infoTv = tv(info.toString(), 14, 0xFFD7E2DA, false);
+            TextView infoTv = tv(info.toString(), 14, tema.teks, false);
             infoTv.setPadding(0, dp(10), 0, dp(10));
             card.addView(infoTv);
             LinearLayout actions = row();
-            Button open = btn("Buka", 0xFF0E7C66, Color.WHITE);
+            Button open = btn("Buka", tema.primer, tema.diPrimer);
             open.setOnClickListener(v -> openWorkspace(a));
             actions.addView(open, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            Button reset = btn("Reset sesi", 0xFF3A2A08, 0xFFFFD166);
+            Button reset = btn("Reset sesi", tema.wadahPeringatan, tema.peringatan);
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             rlp.leftMargin = dp(8);
@@ -2155,13 +2443,13 @@ public class MainActivity extends Activity {
             page.addView(card);
         }
         if (shown == 0) {
-            TextView empty = tv("Tidak ada akun pada filter ini.", 15, 0xFFB7C4BC, false);
+            TextView empty = tv("Tidak ada akun pada filter ini.", 15, tema.teksRedup, false);
             empty.setPadding(0, dp(18), 0, 0);
             page.addView(empty);
         }
         TextView note = tv("RAM per akun adalah estimasi kasar (heap aplikasi dibagi sesi hangat), "
             + "bukan pengukuran per WebView. Reset sesi menghapus cookie/storage profil itu saja; kartu akun tetap ada.",
-            12, 0xFF93A69B, false);
+            12, tema.teksRedup, false);
         note.setPadding(0, dp(16), 0, 0);
         page.addView(note);
         setScreen("sessions", scroll);
@@ -2170,9 +2458,10 @@ public class MainActivity extends Activity {
     // ---------- monitor ----------
     void showMonitor() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(tema.latar);
         LinearLayout page = column(16);
         scroll.addView(page);
-        page.addView(tv("Monitor", 28, Color.WHITE, true));
+        page.addView(tv("Monitor", 28, tema.teks, true));
 
         android.app.ActivityManager am =
             (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
@@ -2205,8 +2494,8 @@ public class MainActivity extends Activity {
         }
         if (!monitorExtra.isEmpty()) info.append("\n").append(monitorExtra);
 
-        TextView card = tv(info.toString(), 15, Color.WHITE, false);
-        card.setBackground(round(0xFF16201B, 16));
+        TextView card = tv(info.toString(), 15, tema.teks, false);
+        card.setBackground(round(tema.permukaan, 16));
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2225,8 +2514,8 @@ public class MainActivity extends Activity {
             + "Total approval menunggu: " + totalApprovals + "\n"
             + "Akun sesi kedaluwarsa: " + expiredCount + "\n"
             + "Sesi hangat: " + warm.size() + " / " + MAX_WARM;
-        TextView opsCard = tv(ops, 15, Color.WHITE, false);
-        opsCard.setBackground(round(0xFF16201B, 16));
+        TextView opsCard = tv(ops, 15, tema.teks, false);
+        opsCard.setBackground(round(tema.permukaan, 16));
         opsCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2235,11 +2524,11 @@ public class MainActivity extends Activity {
         page.addView(opsCard);
 
         // 7-day local activity graph (opens + incoming messages recorded locally)
-        TextView graphTitle = tv("Aktivitas 7 hari (lokal)", 17, Color.WHITE, true);
+        TextView graphTitle = tv("Aktivitas 7 hari (lokal)", 17, tema.teks, true);
         graphTitle.setPadding(0, dp(20), 0, dp(4));
         page.addView(graphTitle);
         page.addView(tv("Buka akun + pesan masuk yang tercatat aplikasi ini di HP ini.",
-            12, 0xFF93A69B, false));
+            12, tema.teksRedup, false));
         try {
             JSONObject stats = new JSONObject(prefs.getString("stats", "{}"));
             SimpleDateFormat keyFmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
@@ -2259,21 +2548,21 @@ public class MainActivity extends Activity {
             for (int i = 0; i < 7; i++) {
                 LinearLayout r = row();
                 r.setPadding(0, dp(3), 0, dp(3));
-                TextView day = tv(labels[i], 13, 0xFFB7C4BC, false);
+                TextView day = tv(labels[i], 13, tema.teksRedup, false);
                 day.setLayoutParams(new LinearLayout.LayoutParams(dp(44),
                     ViewGroup.LayoutParams.WRAP_CONTENT));
                 r.addView(day);
                 FrameLayout track = new FrameLayout(this);
-                track.setBackground(round(0xFF1C2822, 6));
+                track.setBackground(round(tema.wadah, 6));
                 View bar = new View(this);
-                bar.setBackground(round(0xFF0E7C66, 6));
+                bar.setBackground(round(tema.primer, 6));
                 FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
                     Math.max(dp(4), (int) (dp(200) * (values[i] / (float) max))), dp(16));
                 bar.setLayoutParams(blp);
                 track.addView(bar);
                 r.addView(track, new LinearLayout.LayoutParams(
                     dp(200), ViewGroup.LayoutParams.WRAP_CONTENT));
-                TextView val = tv("  " + values[i], 13, Color.WHITE, true);
+                TextView val = tv("  " + values[i], 13, tema.teks, true);
                 r.addView(val);
                 page.addView(r);
             }
@@ -2284,18 +2573,18 @@ public class MainActivity extends Activity {
             if (!a.scheduledTasks.isEmpty())
                 taskText.append(a.label).append(":\n").append(a.scheduledTasks).append("\n");
         }
-        TextView taskTitle = tv("Scheduled tasks", 17, Color.WHITE, true);
+        TextView taskTitle = tv("Scheduled tasks", 17, tema.teks, true);
         taskTitle.setPadding(0, dp(20), 0, dp(8));
         page.addView(taskTitle);
         TextView taskCard = tv(taskText.length() == 0
                 ? "Belum terbaca. Buka akun yang punya tugas terjadwal; teksnya dibaca best-effort dari halamannya."
                 : taskText.toString().trim(),
-            14, 0xFFD7E2DA, false);
-        taskCard.setBackground(round(0xFF16201B, 16));
+            14, tema.teks, false);
+        taskCard.setBackground(round(tema.permukaan, 16));
         taskCard.setPadding(dp(16), dp(14), dp(16), dp(14));
         page.addView(taskCard);
 
-        Button probe = btn("Cek koneksi muse.ai", 0xFF0E7C66, Color.WHITE);
+        Button probe = btn("Cek koneksi muse.ai", tema.primer, tema.diPrimer);
         LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         plp.topMargin = dp(14);
@@ -2325,7 +2614,7 @@ public class MainActivity extends Activity {
         });
         page.addView(probe);
 
-        Button free = btn("Bebaskan RAM (tutup WebView latar belakang)", 0xFF1C2822, Color.WHITE);
+        Button free = btn("Bebaskan RAM (tutup WebView latar belakang)", tema.wadah, tema.teks);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.topMargin = dp(10);
@@ -2334,7 +2623,7 @@ public class MainActivity extends Activity {
         page.addView(free);
 
         TextView note = tv("Membebaskan RAM menutup WebView latar belakang saja; cookie dan login tetap tersimpan.",
-            13, 0xFFB7C4BC, false);
+            13, tema.teksRedup, false);
         note.setPadding(0, dp(12), 0, 0);
         page.addView(note);
         setScreen("monitor", scroll);
@@ -2359,18 +2648,49 @@ public class MainActivity extends Activity {
     // ---------- settings ----------
     void showSettings() {
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(tema.latar);
         LinearLayout page = column(16);
         scroll.addView(page);
-        page.addView(tv("Setelan", 28, Color.WHITE, true));
+        page.addView(tv("Setelan", 28, tema.teks, true));
 
-        page.addView(settingSwitch("Bunyi & getar kartu",
-            "Bunyi kecil dan haptic saat ganti kartu akun", "sound", true));
+        TextView temaTitle = tv("Tampilan", 18, tema.teks, true);
+        temaTitle.setPadding(0, dp(18), 0, dp(4));
+        page.addView(temaTitle);
+        page.addView(tv("Mode malam untuk tampilan aplikasi ini. "
+            + "Isi halaman muse.ai dan Ruang Tim tidak berubah.",
+            13, tema.teksRedup, false));
+        LinearLayout temaRow = row();
+        temaRow.setPadding(0, dp(10), 0, dp(4));
+        String[][] modes = {{"terang", "Terang"}, {"gelap", "Gelap"},
+            {"sistem", "Ikut sistem"}};
+        String modeAktif = prefs.getString("temaMode", "sistem");
+        for (String[] m : modes) {
+            boolean sel = m[0].equals(modeAktif);
+            Button b = btn(m[1], sel ? tema.primer : tema.permukaan,
+                sel ? tema.diPrimer : tema.teksRedup);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, dp(48), 1f);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            b.setLayoutParams(lp);
+            final String key = m[0];
+            b.setOnClickListener(v -> {
+                prefs.edit().putString("temaMode", key).apply();
+                muatTema();
+                terapkanTema();
+                showSettings();
+            });
+            temaRow.addView(b);
+        }
+        page.addView(temaRow);
+
+        page.addView(settingSwitch("Bunyi & getar",
+            "Bunyi kecil dan haptic saat membuka akun", "sound", true));
         page.addView(settingSwitch("Pantau pesan latar belakang",
             "WebView hangat (maks " + MAX_WARM + " akun) dipantau untuk badge dan notifikasi",
             "bgMonitor", true));
 
         // --- in-app updater (for the NEXT update; Android still asks to confirm) ---
-        TextView upTitle = tv("Update aplikasi", 18, Color.WHITE, true);
+        TextView upTitle = tv("Update aplikasi", 18, tema.teks, true);
         upTitle.setPadding(0, dp(22), 0, dp(4));
         page.addView(upTitle);
         page.addView(tv("Versi terinstal: " + CURRENT_VERSION_NAME + " (" + CURRENT_VERSION_CODE + "). "
@@ -2380,20 +2700,23 @@ public class MainActivity extends Activity {
             + "APK unduhan diverifikasi SHA-256 dan tanda tangannya harus sama dengan aplikasi ini "
             + "sebelum installer Android dibuka. Android tetap meminta konfirmasi pemasangan; "
             + "update diam-diam tidak bisa untuk aplikasi sideload.",
-            13, 0xFFB7C4BC, false));
+            13, tema.teksRedup, false));
         EditText urlInput = new EditText(this);
         urlInput.setHint("https://github.com/USERNAME/kavimulti");
         urlInput.setText(prefs.getString("updateUrl", ""));
-        urlInput.setTextColor(Color.WHITE);
-        urlInput.setHintTextColor(0xFF93A69B);
+        urlInput.setTextColor(tema.teks);
+        urlInput.setHintTextColor(tema.teksRedup);
         urlInput.setSingleLine(true);
+        urlInput.setBackground(kotak(tema.permukaan, 16, tema.garisRedup));
+        urlInput.setPadding(dp(16), dp(12), dp(16), dp(12));
+        urlInput.setMinHeight(dp(52));
         LinearLayout.LayoutParams ulp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         ulp.topMargin = dp(10);
         urlInput.setLayoutParams(ulp);
         page.addView(urlInput);
         LinearLayout upRow = row();
-        Button saveUrl = btn("Simpan URL", 0xFF1C2822, Color.WHITE);
+        Button saveUrl = btn("Simpan URL", tema.wadah, tema.teks);
         saveUrl.setOnClickListener(v -> {
             String u = urlInput.getText().toString().trim();
             if (!u.isEmpty() && !u.toLowerCase(Locale.ROOT).startsWith("https://")) {
@@ -2406,7 +2729,7 @@ public class MainActivity extends Activity {
         });
         upRow.addView(saveUrl, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button checkBtn = btn(updateChecking ? "Mengecek…" : "Cek Update", 0xFF0E7C66, Color.WHITE);
+        Button checkBtn = btn(updateChecking ? "Mengecek…" : "Cek Update", tema.primer, tema.diPrimer);
         LinearLayout.LayoutParams cblp = new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         cblp.leftMargin = dp(8);
@@ -2426,12 +2749,12 @@ public class MainActivity extends Activity {
             "Hanya bila URL update sudah diatur; tetap tidak memasang apa pun tanpa konfirmasimu",
             "autoUpdateCheck", false));
         if (!updateStatus.isEmpty()) {
-            TextView st = tv(updateStatus, 13, 0xFFD7E2DA, false);
+            TextView st = tv(updateStatus, 13, tema.teks, false);
             st.setPadding(0, dp(10), 0, 0);
             page.addView(st);
         }
 
-        Button free = btn("Bebaskan RAM", 0xFF1C2822, Color.WHITE);
+        Button free = btn("Bebaskan RAM", tema.wadah, tema.teks);
         LinearLayout.LayoutParams flp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         flp.topMargin = dp(18);
@@ -2440,18 +2763,18 @@ public class MainActivity extends Activity {
         page.addView(free);
 
         // --- log web diagnostik + muat ulang bersih ---
-        TextView logTitle = tv("Log web (diagnostik)", 18, Color.WHITE, true);
+        TextView logTitle = tv("Log web (diagnostik)", 18, tema.teks, true);
         logTitle.setPadding(0, dp(22), 0, dp(4));
         page.addView(logTitle);
         page.addView(tv("50 kejadian web terakhir (error jaringan/HTTP/SSL dan pesan konsol) "
             + "untuk mencari sebab Space gagal dimuat. URL dicatat tanpa query/token; "
             + "cookie dan isi halaman tidak dicatat. Buka Space dulu, lalu salin log ini "
             + "dan kirim ke chat KaviMulti.",
-            13, 0xFFB7C4BC, false));
-        TextView logView = tv(webLogText(), 12, 0xFFD7E2DA, false);
+            13, tema.teksRedup, false));
+        TextView logView = tv(webLogText(), 12, tema.teks, false);
         logView.setTextIsSelectable(true);
         logView.setTypeface(Typeface.MONOSPACE);
-        logView.setBackground(round(0xFF16201B, 16));
+        logView.setBackground(round(tema.permukaan, 16));
         logView.setPadding(dp(14), dp(12), dp(14), dp(12));
         LinearLayout.LayoutParams lglp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2459,7 +2782,7 @@ public class MainActivity extends Activity {
         logView.setLayoutParams(lglp);
         page.addView(logView);
         LinearLayout logRow = row();
-        Button copyLog = btn("Salin log", 0xFF0E7C66, Color.WHITE);
+        Button copyLog = btn("Salin log", tema.primer, tema.diPrimer);
         copyLog.setOnClickListener(v -> {
             try {
                 ClipboardManager cmgr = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
@@ -2469,7 +2792,7 @@ public class MainActivity extends Activity {
         });
         logRow.addView(copyLog, new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button clearLog = btn("Bersihkan log", 0xFF1C2822, Color.WHITE);
+        Button clearLog = btn("Bersihkan log", tema.wadah, tema.teks);
         LinearLayout.LayoutParams cllp = new LinearLayout.LayoutParams(
             0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         cllp.leftMargin = dp(8);
@@ -2485,7 +2808,7 @@ public class MainActivity extends Activity {
         lrlp.topMargin = dp(8);
         logRow.setLayoutParams(lrlp);
         page.addView(logRow);
-        Button cleanReload = btn("Muat ulang bersih (hapus cache web)", 0xFF1C2822, Color.WHITE);
+        Button cleanReload = btn("Muat ulang bersih (hapus cache web)", tema.wadah, tema.teks);
         LinearLayout.LayoutParams crlp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         crlp.topMargin = dp(8);
@@ -2502,15 +2825,15 @@ public class MainActivity extends Activity {
         page.addView(cleanReload);
 
         TextView about = tv("Kavi Multi v" + CURRENT_VERSION_NAME + "\n"
-            + "Aplikasi pribadi untuk Jason. Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.\n\n"
+            + "Aplikasi pribadi untuk Thoriq. Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.\n\n"
             + "Keamanan: build release non-debug, backup aplikasi dimatikan, koneksi HTTP polos diblokir, "
             + "izin Internet, Notifikasi, dan Pasang Aplikasi Lain khusus untuk updater "
             + "yang kamu atur sendiri (hash + tanda tangan diverifikasi dulu). "
             + "Tidak ada bridge JavaScript yang diekspos ke situs; kuota dan badge dibaca best-effort "
             + "dari halaman muse.ai akunmu sendiri dan tidak dikirim ke server lain.\n\n"
             + "Isolasi profil WebView: " + (multiProfile ? "didukung di HP ini." : "TIDAK didukung di HP ini."),
-            14, 0xFFD7E2DA, false);
-        about.setBackground(round(0xFF16201B, 16));
+            14, tema.teks, false);
+        about.setBackground(round(tema.permukaan, 16));
         about.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams alp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -2589,7 +2912,7 @@ public class MainActivity extends Activity {
                     }
                     updateStatus = "Update tersedia: v" + vn + " (" + vc + ").";
                     if ("settings".equals(screen)) showSettings();
-                    new AlertDialog.Builder(this)
+                    dialog()
                         .setTitle("Update Kavi Multi v" + vn)
                         .setMessage((notes.isEmpty() ? "" : notes + "\n\n")
                             + "APK akan diunduh, lalu SHA-256 dan tanda tangannya diverifikasi "
@@ -2633,11 +2956,11 @@ public class MainActivity extends Activity {
     void downloadUpdate(String apkUrl, String expectedSha, int versionCode, String versionName) {
         ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         bar.setMax(100);
-        TextView label = tv("Mengunduh update v" + versionName + "… 0%", 14, Color.WHITE, false);
+        TextView label = tv("Mengunduh update v" + versionName + "… 0%", 14, tema.teks, false);
         LinearLayout box = column(16);
         box.addView(label);
         box.addView(bar);
-        AlertDialog dialog = new AlertDialog.Builder(this)
+        AlertDialog dialog = dialog()
             .setTitle("Update Kavi Multi")
             .setView(box)
             .setCancelable(false)
@@ -2690,7 +3013,7 @@ public class MainActivity extends Activity {
                 handler.post(() -> {
                     dialog.dismiss();
                     updateStatus = "Update gagal: " + e.getMessage();
-                    new AlertDialog.Builder(this)
+                    dialog()
                         .setTitle("Update ditolak / gagal")
                         .setMessage(String.valueOf(e.getMessage()))
                         .setPositiveButton("Mengerti", null)
@@ -2747,7 +3070,7 @@ public class MainActivity extends Activity {
 
     void launchInstaller(File apk) {
         if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
-            new AlertDialog.Builder(this)
+            dialog()
                 .setTitle("Izinkan pasang aplikasi")
                 .setMessage("Android butuh izin khusus agar Kavi Multi boleh membuka installer "
                     + "untuk update-nya sendiri. Aktifkan \"Izinkan dari sumber ini\" untuk "
@@ -2782,18 +3105,21 @@ public class MainActivity extends Activity {
 
     View settingSwitch(String title, String desc, String key, boolean def) {
         LinearLayout box = column(12);
-        box.setBackground(round(0xFF16201B, 16));
+        box.setBackground(round(tema.permukaan, 16));
         LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         blp.topMargin = dp(14);
         box.setLayoutParams(blp);
         LinearLayout r = row();
+        r.setMinimumHeight(dp(48));
         LinearLayout texts = column(2);
-        texts.addView(tv(title, 16, Color.WHITE, true));
-        texts.addView(tv(desc, 13, 0xFFB7C4BC, false));
+        texts.addView(tv(title, 16, tema.teks, true));
+        texts.addView(tv(desc, 13, tema.teksRedup, false));
         r.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Switch sw = new Switch(this);
         sw.setChecked(prefs.getBoolean(key, def));
+        sw.setThumbTintList(ColorStateList.valueOf(tema.primer));
+        sw.setTrackTintList(ColorStateList.valueOf(tema.wadahTinggi));
         sw.setOnCheckedChangeListener((button, checked) ->
             prefs.edit().putBoolean(key, checked).apply());
         r.addView(sw);

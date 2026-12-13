@@ -1,19 +1,20 @@
 # Kavi Multi
 
-Aplikasi Android pribadi untuk Jason: container multi-akun muse.ai dengan
-isolasi sesi per profil WebView, deck kartu geser, grid akun, popup kuota
-(best-effort dari halaman/sesi muse.ai akun sendiri), badge pesan masuk dan
-approval, tab Sesi, monitor RAM/Ops/grafik aktivitas 7 hari, unduhan
-lampiran blob/data, tab Ruang Tim (grup web Jason + dua Muse), dan
-updater dalam aplikasi yang terverifikasi.
+Aplikasi Android pribadi untuk Thoriq: container multi-akun muse.ai dengan
+isolasi sesi per profil WebView, daftar akun model inbox (pencarian, filter,
+bar kuota, badge persetujuan), mode malam Terang/Gelap/Ikut sistem, popup
+kuota (best-effort dari halaman/sesi muse.ai akun sendiri), badge pesan
+masuk dan approval, tab Sesi, monitor RAM/Ops/grafik aktivitas 7 hari,
+unduhan lampiran blob/data, tab Ruang Tim (grup web Thoriq + Kavi + Gesho
++ Gemini), dan updater dalam aplikasi yang terverifikasi.
 
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.2.1** (versionCode 11) • package `com.jason.kavimulti`
+Versi saat ini: **v1.3.0** (versionCode 12) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.2.1.apk`:
-`90016db71e241654fa8a03289df5c8e8e009c602eefc0721641270818a775918`
+SHA-256 `KaviMulti-v1.3.0.apk`:
+`3622077aa35b843d89e9719b6b6973d2a100130ba6cdc8c1077d6c38e33bf391`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -64,6 +65,27 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.3.0
+- Layar Akun diganti model **Daftar Inbox** (pilihan Thoriq): header +
+  tombol tambah, pencarian akun/sesi, chip filter Semua/Aktif/Ada
+  persetujuan, baris akun padat (avatar inisial, nama, status, bar kuota
+  tipis + persen + reset, pill persetujuan, badge pesan), daftar Sesi
+  terakhir, tombol Tambah akun. Ketuk baris membuka akun; tahan untuk
+  menu (ganti nama/warna, reset sesi, hapus akun). Deck kartu geser dan
+  grid akun lama dihapus.
+- **Mode malam**: pilihan Terang/Gelap/Ikut sistem di Setelan > Tampilan,
+  tersimpan, berlaku ke seluruh UI aplikasi (termasuk dialog dan tab
+  bawah berikon gambar sendiri). Isi WebView muse.ai/Ruang Tim tidak
+  diubah. Ikut sistem bereaksi saat mode malam HP berubah.
+- Token warna terpusat satu tempat (`Tema` di MainActivity, peran
+  Material 3). Terang: latar `#F1F5FD`, permukaan `#FFFFFF`, wadah
+  `#E4ECFC`, teks `#0F172A`, teks redup `#475569`, primer `#2563EB`,
+  di-primer `#FFFFFF`, wadah primer `#DBEAFE`. Gelap: latar `#020617`,
+  permukaan `#0E1223`, wadah `#1A1E2F`, teks `#F8FAFC`, teks redup
+  `#94A3B8`, primer `#22C55E`, di-primer `#052E16`, wadah primer
+  `#14532D`. Kontras teks utama kedua tema >= 4,5:1; target sentuh
+  tombol/chip/tab >= 48dp.
 
 ## Perubahan v1.2.1
 - Perbaikan tombol lampiran 📎 yang tidak bereaksi di tab Tim: WebView
