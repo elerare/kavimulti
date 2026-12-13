@@ -11,12 +11,14 @@ unduhan lampiran blob/data, tab Ruang Tim (grup web Thoriq + Kavi + Gesho
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.3.1** (versionCode 13) • package `com.jason.kavimulti`
+Versi saat ini: **v1.3.2** (versionCode 14) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.3.1.apk`:
-`dcecbce292872e655e51de40f4b4c2bfa766b420799ab8b37f6267ca2564f5d0`
+SHA-256 `KaviMulti-v1.3.2.apk`:
+`d8dec354e2e30ade79e899203a6a1504d0b117c4a609d1bb01fa761cd7b4e86f`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
+
+v1.3.2: tab Sesi kembali membuka chat Muse terakhir (tab Akun tetap daftar akun), izin mikrofon muse.ai untuk telepon/dikte, foto profil Kavi+Gesho dari Thoriq.
 
 ## Pasang
 Pasang APK **menimpa** versi sebelumnya (jangan uninstall dulu). Package dan
