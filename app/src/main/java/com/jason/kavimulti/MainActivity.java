@@ -99,10 +99,15 @@ import java.util.Date;
  */
 public class MainActivity extends Activity {
     static final String BASE_URL = "https://muse.ai";
+    // Ruang Tim: grup web Jason + Kavi + Muse akun satunya. Profil cookie
+    // khusus "ruang-tim", terpisah dari profil akun muse.ai mana pun.
+    static final String TIM_URL = "https://ruang-tim.elerare.workers.dev";
+    static final String TIM_HOST = "ruang-tim.elerare.workers.dev";
+    static final String TIM_PROFILE = "ruang-tim";
     static final int MAX_WARM = 3;
     static final int FILE_CHOOSER = 41;
-    static final int CURRENT_VERSION_CODE = 9;
-    static final String CURRENT_VERSION_NAME = "1.1.7";
+    static final int CURRENT_VERSION_CODE = 10;
+    static final String CURRENT_VERSION_NAME = "1.2.0";
     static final long MAX_DOWNLOAD_BYTES = 100L * 1024 * 1024;
     static final int BLOB_CHUNK_BYTES = 256 * 1024;
 
@@ -162,6 +167,8 @@ public class MainActivity extends Activity {
     String screen = "home";
     ValueCallback<Uri[]> fileCallback;
     ProgressBar progress;
+    WebView timWebView;
+    ProgressBar timProgress;
     FrameLayout workspaceHolder;
     final List<WebView> childWindows = new ArrayList<>();
     final Map<WebView, View> childOverlays = new HashMap<>();
@@ -227,6 +234,7 @@ public class MainActivity extends Activity {
         handler.removeCallbacks(poller);
         for (WebView w : warm.values()) { try { w.destroy(); } catch (Exception ignored) {} }
         warm.clear();
+        if (timWebView != null) { try { timWebView.destroy(); } catch (Exception ignored) {} timWebView = null; }
         super.onDestroy();
     }
 
@@ -239,6 +247,10 @@ public class MainActivity extends Activity {
         if ("workspace".equals(screen)) {
             WebView w = warm.get(workspaceId);
             if (w != null && w.canGoBack()) { w.goBack(); return; }
+            showHome(); return;
+        }
+        if ("tim".equals(screen)) {
+            if (timWebView != null && timWebView.canGoBack()) { timWebView.goBack(); return; }
             showHome(); return;
         }
         if (!"home".equals(screen)) { showHome(); return; }
@@ -362,17 +374,22 @@ public class MainActivity extends Activity {
         LinearLayout nav = row();
         nav.setBackgroundColor(0xFF121A16);
         nav.setPadding(dp(8), dp(6), dp(8), dp(10));
-        String[][] items = {{"home", "Akun"}, {"sessions", "Sesi"}, {"monitor", "Monitor"}, {"settings", "Setelan"}};
+        String[][] items = {{"home", "Akun"}, {"sessions", "Sesi"}, {"tim", "Tim"},
+            {"monitor", "Monitor"}, {"settings", "Setelan"}};
         for (String[] it : items) {
             boolean sel = it[0].equals(screen) || ("workspace".equals(screen) && "home".equals(it[0]));
             Button b = btn(it[1], sel ? 0xFF0E7C66 : 0xFF1C2822, Color.WHITE);
+            b.setTextSize(13);
+            b.setPadding(dp(4), dp(8), dp(4), dp(8));
+            if ("tim".equals(it[0])) b.setContentDescription("Ruang Tim");
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-            lp.setMargins(dp(4), 0, dp(4), 0);
+            lp.setMargins(dp(3), 0, dp(3), 0);
             b.setLayoutParams(lp);
             final String target = it[0];
             b.setOnClickListener(v -> {
                 if ("home".equals(target)) showHome();
                 else if ("sessions".equals(target)) showSessions();
+                else if ("tim".equals(target)) showTim();
                 else if ("monitor".equals(target)) showMonitor();
                 else showSettings();
             });
@@ -836,6 +853,204 @@ public class MainActivity extends Activity {
         warm.put(a.id, wv);
         wv.loadUrl(BASE_URL);
         return wv;
+    }
+
+    // ---------- Ruang Tim (grup web Jason + dua Muse) ----------
+    void showTim() {
+        workspaceId = null;
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout bar = row();
+        bar.setBackgroundColor(0xFF121A16);
+        bar.setPadding(dp(6), dp(6), dp(6), dp(6));
+        TextView title = tv("Ruang Tim", 16, Color.WHITE, true);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        tlp.setMargins(dp(6), 0, dp(6), 0);
+        title.setLayoutParams(tlp);
+        bar.addView(title);
+        Button reload = btn("Muat ulang", 0xFF1C2822, Color.WHITE);
+        reload.setTextSize(13);
+        reload.setOnClickListener(v -> { if (timWebView != null) timWebView.reload(); });
+        bar.addView(reload);
+        Button browser = btn("Buka di browser", 0xFF1C2822, Color.WHITE);
+        browser.setTextSize(13);
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        blp.leftMargin = dp(6);
+        browser.setLayoutParams(blp);
+        browser.setOnClickListener(v -> {
+            String url = timWebView != null && timWebView.getUrl() != null
+                ? timWebView.getUrl() : TIM_URL;
+            try {
+                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+            } catch (Exception e) {
+                toast("Tidak ada browser untuk membuka Ruang Tim");
+            }
+        });
+        bar.addView(browser);
+        page.addView(bar);
+
+        timProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        timProgress.setMax(100);
+        page.addView(timProgress, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, dp(4)));
+
+        WebView wv = getOrCreateTimWebView();
+        if (wv.getParent() instanceof ViewGroup) ((ViewGroup) wv.getParent()).removeView(wv);
+        page.addView(wv, new LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        setScreen("tim", page);
+        wv.onResume();
+        wv.resumeTimers();
+    }
+
+    WebView getOrCreateTimWebView() {
+        if (timWebView != null) return timWebView;
+        WebView wv = new WebView(this);
+        configureTimWebView(wv);
+        timWebView = wv;
+        wv.loadUrl(TIM_URL);
+        return wv;
+    }
+
+    void configureTimWebView(WebView wv) {
+        // Profil cookie khusus Ruang Tim, terpisah dari profil akun muse.ai.
+        // Bila perangkat tidak mendukung multi-profil, WebView ini memakai
+        // cookie jar default aplikasi (domainnya beda dari muse.ai, jadi
+        // sesi login ruang tidak tercampur sesi akun).
+        if (multiProfile) {
+            try {
+                ProfileStore.getInstance().getOrCreateProfile(TIM_PROFILE);
+                WebViewCompat.setProfile(wv, TIM_PROFILE);
+            } catch (Exception ignored) {}
+        }
+        WebSettings s = wv.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setCacheMode(WebSettings.LOAD_DEFAULT);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        // Ruang Tim murni https satu host: mixed content ditolak penuh.
+        // Cleartext di manifest tetap mati.
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+        s.setSupportMultipleWindows(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(false);
+        try {
+            String ua = s.getUserAgentString();
+            if (ua != null && ua.contains("; wv")) {
+                s.setUserAgentString(ua.replace("; wv", "")
+                    .replaceAll("Version/[0-9.]+ ", ""));
+            }
+        } catch (Exception ignored) {}
+        // Cookie pihak pertama saja (login Jason di ruang tersimpan di profil
+        // Tim); cookie pihak ketiga tidak diizinkan di tab ini.
+        try {
+            CookieManager cm = null;
+            if (multiProfile) {
+                try {
+                    if (ProfileStore.getInstance().getProfile(TIM_PROFILE) != null)
+                        cm = ProfileStore.getInstance().getProfile(TIM_PROFILE).getCookieManager();
+                } catch (Exception ignored) {}
+            }
+            if (cm != null) {
+                cm.setAcceptCookie(true);
+                cm.setAcceptThirdPartyCookies(wv, false);
+            } else {
+                CookieManager global = CookieManager.getInstance();
+                global.setAcceptCookie(true);
+                global.setAcceptThirdPartyCookies(wv, false);
+            }
+        } catch (Exception ignored) {}
+
+        wv.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri uri = req.getUrl();
+                String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+                String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+                if ("https".equals(scheme)) {
+                    if (TIM_HOST.equals(host)) return false;
+                    // Tautan keluar dari Ruang Tim dibuka di browser eksternal.
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception e) {
+                        toast("Tidak ada browser untuk membuka tautan itu");
+                    }
+                    return true;
+                }
+                if ("blob".equals(scheme) || "data".equals(scheme)) {
+                    // Sama seperti workspace: navigasi blob/data bukan unduhan,
+                    // biarkan WebView memuatnya; unduhan sebenarnya lewat
+                    // DownloadListener.
+                    addWebLog("[tim/navigasi] " + scheme + ": dibiarkan dimuat WebView"
+                        + " main=" + req.isForMainFrame());
+                    return false;
+                }
+                if ("http".equals(scheme)) {
+                    Uri upgraded = uri.buildUpon().scheme("https").build();
+                    if (TIM_HOST.equals(host)) {
+                        view.loadUrl(upgraded.toString());
+                    } else {
+                        try {
+                            startActivity(new Intent(Intent.ACTION_VIEW, upgraded));
+                        } catch (Exception e) {
+                            toast("Tidak ada browser untuk membuka tautan itu");
+                        }
+                    }
+                    return true;
+                }
+                if ("intent".equals(scheme) || "file".equals(scheme)
+                        || "content".equals(scheme) || "javascript".equals(scheme)) {
+                    toast("Tautan " + scheme + " ditolak demi keamanan");
+                    return true;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception e) {
+                    toast("Tidak ada aplikasi untuk membuka tautan " + scheme);
+                }
+                return true;
+            }
+            @Override public void onReceivedError(WebView view, WebResourceRequest req,
+                                                  WebResourceError err) {
+                addWebLog("[tim/error] kode=" + err.getErrorCode() + " " + err.getDescription()
+                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
+            }
+            @Override public void onReceivedHttpError(WebView view, WebResourceRequest req,
+                                                      WebResourceResponse resp) {
+                addWebLog("[tim/http] " + resp.getStatusCode() + " " + resp.getReasonPhrase()
+                    + " main=" + req.isForMainFrame() + " " + safeUrl(req.getUrl().toString()));
+            }
+            @Override public void onReceivedSslError(WebView view, SslErrorHandler handler,
+                                                     SslError err) {
+                addWebLog("[tim/ssl] kode=" + err.getPrimaryError() + " " + safeUrl(err.getUrl()));
+                handler.cancel();
+            }
+        });
+        wv.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onConsoleMessage(ConsoleMessage cm) {
+                addWebLog("[tim/konsol/" + cm.messageLevel() + "] "
+                    + safeConsoleText(cm.message())
+                    + " @" + safeUrl(cm.sourceId()) + ":" + cm.lineNumber());
+                return true;
+            }
+            @Override public void onProgressChanged(WebView view, int p) {
+                if (timProgress != null && "tim".equals(screen)) {
+                    timProgress.setProgress(p);
+                    timProgress.setVisibility(p >= 100 ? View.GONE : View.VISIBLE);
+                }
+            }
+        });
+        wv.setDownloadListener((url, ua, disposition, mime, len) ->
+            enqueueDownload(TIM_PROFILE, wv, url, ua, disposition, mime));
     }
 
 
@@ -1614,6 +1829,19 @@ public class MainActivity extends Activity {
             if (keepWorkspace && id.equals(workspaceId) && "workspace".equals(screen)) continue;
             destroyWebView(id); freed++;
         }
+        if (timWebView != null && !(keepWorkspace && "tim".equals(screen))) {
+            try {
+                if (timWebView.getParent() instanceof ViewGroup)
+                    ((ViewGroup) timWebView.getParent()).removeView(timWebView);
+                timWebView.stopLoading();
+                timWebView.loadUrl("about:blank");
+                timWebView.clearHistory();
+                timWebView.removeAllViews();
+                timWebView.destroy();
+            } catch (Exception ignored) {}
+            timWebView = null;
+            freed++;
+        }
         System.gc();
         toast(freed > 0 ? "WebView latar belakang dibebaskan (" + freed + "), login tetap tersimpan"
                         : "Tidak ada WebView latar belakang");
@@ -2225,6 +2453,7 @@ public class MainActivity extends Activity {
             // Cache saja; cookie/login dan data situs tidak disentuh.
             for (WebView w : warm.values()) { try { w.clearCache(true); } catch (Exception ignored) {} }
             for (WebView w : childWindows) { try { w.clearCache(true); } catch (Exception ignored) {} }
+            if (timWebView != null) { try { timWebView.clearCache(true); } catch (Exception ignored) {} }
             addWebLog("[aksi] cache web dibersihkan (cookie/login tetap)");
             toast("Cache web dibersihkan. Login tetap aman, coba buka Space lagi");
             showSettings();

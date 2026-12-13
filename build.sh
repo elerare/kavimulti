@@ -10,8 +10,8 @@
 # and extracts classes.jar from it (see below).
 set -euo pipefail
 cd "$(dirname "$0")"
-VERSION_CODE="${VERSION_CODE:-9}"
-VERSION_NAME="${VERSION_NAME:-1.1.7}"
+VERSION_CODE="${VERSION_CODE:-10}"
+VERSION_NAME="${VERSION_NAME:-1.2.0}"
 OUT_APK="${OUT_APK:-KaviMulti-v${VERSION_NAME}.apk}"
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/android-toolchain/jdk}"
 export PATH="$JAVA_HOME/bin:$PATH"

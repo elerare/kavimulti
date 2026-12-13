@@ -4,15 +4,16 @@ Aplikasi Android pribadi untuk Jason: container multi-akun muse.ai dengan
 isolasi sesi per profil WebView, deck kartu geser, grid akun, popup kuota
 (best-effort dari halaman/sesi muse.ai akun sendiri), badge pesan masuk dan
 approval, tab Sesi, monitor RAM/Ops/grafik aktivitas 7 hari, unduhan
-lampiran blob/data, dan updater dalam aplikasi yang terverifikasi.
+lampiran blob/data, tab Ruang Tim (grup web Jason + dua Muse), dan
+updater dalam aplikasi yang terverifikasi.
 
 Clean-room: kode orisinal ditulis dari nol (Java + Android Views programmatic
 + androidx.webkit). Bukan aplikasi resmi Meta dan tidak berafiliasi dengan Meta.
 
-Versi saat ini: **v1.1.7** (versionCode 9) • package `com.jason.kavimulti`
+Versi saat ini: **v1.2.0** (versionCode 10) • package `com.jason.kavimulti`
 • minSdk 26 • targetSdk 34.
-SHA-256 `KaviMulti-v1.1.7.apk`:
-`73209f2d53a9f6d9829339d7ae7483c99dccb4e76bbe3b2004bc571c0e2086a5`
+SHA-256 `KaviMulti-v1.2.0.apk`:
+`ea0335b355b3fa8ca32890fee8240855e39f9323020cbff51081707ea265de81`
 Fingerprint sertifikat (sama sejak v1.0.0):
 `a3:c9:48:3b:6b:0f:20:cf:4f:a3:9a:e6:23:84:30:ce:fd:59:45:7e:cf:13:3a:3f:da:d9:9c:40:f2:09:23:37`
 
@@ -29,10 +30,10 @@ Source tinggal di repo ini; tiap update diterbitkan sebagai GitHub Release.
    lalu build APK release yang ditandatangani keystore pribadi yang sama
    (lihat Build). **Keystore tidak pernah masuk repo/GitHub.**
 2. Buat `update.json` untuk rilis itu, contoh:
-   `{"versionCode":9,"versionName":"1.1.7","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.1.7/KaviMulti-v1.1.7.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
-   (`sha256sum KaviMulti-v1.1.7.apk` untuk mengambil hash-nya.)
-3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.1.7`,
-   lampirkan `KaviMulti-v1.1.7.apk` **dan** `update.json`, lalu Publish.
+   `{"versionCode":10,"versionName":"1.2.0","apkUrl":"https://github.com/elerare/kavimulti/releases/download/v1.2.0/KaviMulti-v1.2.0.apk","sha256":"<sha256 APK 64 hex>","notes":"..."}`
+   (`sha256sum KaviMulti-v1.2.0.apk` untuk mengambil hash-nya.)
+3. Di GitHub repo ini: **Releases → Draft a new release**, tag `v1.2.0`,
+   lampirkan `KaviMulti-v1.2.0.apk` **dan** `update.json`, lalu Publish.
 4. Di aplikasi: **Setelan → Update aplikasi**, isi URL repo saja, contoh
    `https://github.com/elerare/kavimulti`, ketuk **Simpan URL** / **Cek Update**
    (boleh juga aktifkan cek otomatis saat dibuka). Aplikasi menerjemahkannya
@@ -63,6 +64,21 @@ Release.
 pernah ter-commit/terunggah. Kehilangan keystore berarti update berikutnya
 tidak bisa menimpa instalasi lama; membagikannya berarti orang lain bisa
 membuat APK yang diterima sebagai update aplikasi ini.
+
+## Perubahan v1.2.0
+- Tab bawah baru **Tim** (Ruang Tim) di samping Akun/Sesi/Monitor/Setelan:
+  WebView ke `https://ruang-tim.elerare.workers.dev` (grup web Jason +
+  Kavi + Muse akun satunya) dengan profil cookie khusus `ruang-tim`,
+  terpisah dari profil akun muse.ai, jadi login ruang tersimpan sendiri
+  dan sesi akun tidak tercampur. JavaScript + DOM storage aktif, cookie
+  pihak pertama diterima (pihak ketiga tidak), mixed content ditolak
+  penuh, cleartext tetap mati.
+- Hanya host Ruang Tim yang dimuat di tab; tautan keluar dibuka di
+  browser eksternal. Toolbar kecil: **Muat ulang** + **Buka di browser**.
+  Back mundur di WebView Tim dulu bila tab Tim aktif. Bebaskan RAM dan
+  Muat ulang bersih ikut menangani WebView Tim (cookie/login tetap).
+- Fix Space blob v1.1.7, unduhan lampiran, dan log diagnostik
+  dipertahankan. Label A dan Menu tetap tidak ada.
 
 ## Perubahan v1.1.7
 - Akar masalah Space kosong + toast "Unduhan gagal: Failed to fetch"
